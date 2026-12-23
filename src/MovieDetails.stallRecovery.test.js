@@ -107,3 +107,25 @@ test('timeout error offers explicit reload, and the same collection visit recove
   expect(screen.queryByRole('heading',{name:'Unable to load this movie'})).not.toBeInTheDocument();
  } finally {delete window.location;window.location=originalLocation;}
 });
+
+test('a catalog 429 shows only exact-movie facts, and an explicit retry restores full details', async () => {
+  const oldFetch = global.fetch;
+  const url = window.location.origin + '/movies/aliens-1986';
+  const facts = { '@type': 'Movie', url, name: 'Aliens', duration: 'PT137M', description: 'Cached overview.' };
+  global.fetch = jest.fn().mockResolvedValue({
+    ok: true, headers: new Headers({ 'content-type': 'text/html' }),
+    text: async () => '<script type="application/ld+json" data-reelbot-schema="0">' + JSON.stringify(facts) + '</script>',
+  });
+  try {
+    axios.get.mockRejectedValueOnce({ response: { status: 429, data: {} } });
+    render(<MemoryRouter initialEntries={['/movies/aliens-1986']}><Routes><Route path='/movies/:movieSlug' element={<MovieDetails/>}/></Routes></MemoryRouter>);
+    await screen.findByText('Cached overview.');
+    expect(screen.getByRole('heading', { name: 'Aliens' })).toBeInTheDocument();
+    expect(screen.getByText(/including where to watch, are temporarily unavailable/i)).toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await screen.findByText(movie.description, { exact: false });
+    expect(screen.queryByText('Cached overview.')).not.toBeInTheDocument();
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+  } finally { global.fetch = oldFetch; }
+});

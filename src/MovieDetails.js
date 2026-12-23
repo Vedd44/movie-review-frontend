@@ -25,6 +25,7 @@ import { trackProductEvent } from "./analytics";
 import { COLLECTIONS } from "./collections";
 import { useAuth } from "./context/AuthContext";
 import { requestMovieDetails } from "./services/movieDetailRequest";
+import { fetchMoviePageSnapshot, getInitialMoviePageSnapshot } from "./services/moviePageSnapshot";
 
 const DETAIL_ANCHOR_OFFSET = 110;
 const TITLE_TOKEN_STOPWORDS = new Set(["about", "after", "before", "black", "dark", "first", "house", "movie", "night", "return", "story", "world"]);
@@ -151,6 +152,10 @@ function MovieDetails() {
   const sharedPick = useMemo(() => storedSharedPick || parseSharedPick(location.search, movie?.id), [storedSharedPick, location.search, movie?.id]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [retry, setRetry] = useState(0);
+  const [partial, setPartial] = useState(null);
+  const canShowPublicSnapshot = !shareId && !new URLSearchParams(location.search).has("pick");
+  const fallback = canShowPublicSnapshot && (partial?.path === location.pathname ? partial.data : getInitialMoviePageSnapshot(location.pathname));
   const [genericTake, setGenericTake] = useState(null);
   const [genericTakeLoading, setGenericTakeLoading] = useState(false);
   const [isTrailerOpen, setIsTrailerOpen] = useState(false);
@@ -187,16 +192,22 @@ function MovieDetails() {
           navigate(canonicalPath, { replace: true, state: location.state });
         }
       })
-      .catch((requestError) => {
-        console.error("Error fetching movie details:", requestError);
-        if (!cancelled) setError(requestError.response?.status === 404 ? "not-found" : "Movie details are temporarily unavailable.");
+      .catch(async (requestError) => {
+        if (cancelled || controller.signal.aborted) return;
+        const status = requestError.response?.status;
+        if (status !== 404) console.error("Error fetching movie details:", requestError);
+        if (canShowPublicSnapshot && (status === 429 || status >= 500) && !getInitialMoviePageSnapshot(location.pathname)) {
+          const data = await fetchMoviePageSnapshot(location.pathname, controller.signal);
+          if (!cancelled && data) setPartial({ path: location.pathname, data });
+        }
+        if (!cancelled) setError(status === 404 ? "not-found" : "Movie details are temporarily unavailable.");
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
       });
 
     return () => { cancelled = true; controller.abort(); };
-  }, [legacyMovieId, location.pathname, location.state, movieSlug, shareId, navigate]);
+  }, [canShowPublicSnapshot, legacyMovieId, location.pathname, location.state, movieSlug, shareId, navigate, retry]);
 
   useEffect(() => {
     if (!movie?.id) return;
@@ -325,7 +336,7 @@ function MovieDetails() {
     title: sharedPick && movie ? `ReelBot’s pick: ${movie.title} | ReelBot` : movie ? movieTitle(movie.title, movie.release_year) : "Movie Details | ReelBot",
     description: sharedPick ? (sharedPick.brief ? `Picked by ReelBot for: ${sharedPick.brief}` : "A movie worth making time for. Picked by ReelBot.") : movie ? `Explore ${movie.title}${movie.release_year ? ` (${movie.release_year})` : ""}, including ReelBot’s take, cast, runtime, where to watch, and similar movies worth adding to your list.` : "Explore movie details, cast, runtime, where to watch, ReelBot’s take, and similar movies.",
     path: shareId ? location.pathname : movie ? getMoviePath(movie) + (sharedPick ? location.search : "") : location.pathname,
-    enabled: !loading,
+    enabled: !loading && !(error && error !== "not-found" && fallback),
     robots: error || sharedPick ? "noindex,follow" : "index,follow",
     type: "video.movie",
     image: sharedPick ? `/api/pick-image?movie=${sharedPick.id}&v=3` : movie?.backdrop_path ? `https://image.tmdb.org/t/p/w1280${movie.backdrop_path}` : movie?.poster_path ? `https://image.tmdb.org/t/p/w780${movie.poster_path}` : undefined,
@@ -343,6 +354,19 @@ function MovieDetails() {
 
   const backToPick = () => navigate("/#pick-result", { state: { restorePickSession: true, scrollToPickResult: true } });
 
+  if (fallback && (loading || (error && error !== "not-found"))) {
+    return (
+      <section className="container page-unavailable">
+        <h1>{fallback.title}</h1>
+        {fallback.facts.length > 0 && <p>{fallback.facts.join(" · ")}</p>}
+        {fallback.description && <p>{fallback.description}</p>}
+        {fallback.director && <p>Directed by {fallback.director}</p>}
+        {fallback.cast.length > 0 && <p>Cast: {fallback.cast.join(", ")}</p>}
+        <p role="status">{loading ? "Loading full movie details…" : "Full details, including where to watch, are temporarily unavailable."}</p>
+        {!loading && <button type="button" className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>}
+      </section>
+    );
+  }
   if (loading) return <div className="loading-message" role="status"><span className="status-glyph" aria-hidden="true"></span><span>Loading movie details...</span></div>;
   if (error === "not-found") return <NotFound title="Movie not found" />;
   if (error) return <section className="container page-unavailable"><h1>Unable to load this movie</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => window.location.reload()}>Try again</button></section>;
