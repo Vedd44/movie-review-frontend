@@ -1,0 +1,151 @@
+/* Private film-first study. Scoped to mounted recommendations and regular movie
+   pages; the global navigation, share pages, and browse/collection cards stay put. */
+.film-first-decision, .film-first-detail { --film-ink: #0e1116; --film-gold: #f4cd80; --film-soft: #e8cf9e; --film-serif: Georgia, "Times New Roman", serif; }
+.home-result-section.has-film-first-pick > .section-header { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); padding: 0; margin: 0; }
+.film-first-eyebrow { display: flex; align-items: center; gap: 8px; margin: 0 0 5px; text-transform: uppercase; letter-spacing: .13em; font: 700 .65rem/1.3 system-ui, sans-serif; color: var(--film-gold); }
+.film-first-eyebrow span { display: block; width: 22px; height: 1px; background: currentColor; }
+.film-first-decision .pick-primary-heading,
+.film-first-decision .pick-primary-content { min-width: 0; }
+:is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision .pick-primary-title {
+  margin: 0; font: 400 clamp(2.625rem, 6vw, 5.625rem)/.98 var(--film-serif); letter-spacing: -.055em; overflow-wrap: anywhere;
+}
+.film-first-decision .pick-primary-content .movie-card-meta { color: var(--film-soft); box-sizing: border-box; }
+.film-first-decision .movie-card-meta .movie-card-chip { color: var(--film-soft); opacity: 1; font-size: .79rem; }
+.film-first-decision .pick-primary-hook { color: #f4f0ea; font-size: clamp(.98rem, 1.4vw, 1.25rem); line-height: 1.48; }
+.film-first-controls {
+  display: grid; width: 100%; max-width: 465px;
+  grid-template-columns: minmax(0, 1.38fr) minmax(0, 1fr) 44px;
+  gap: 8px; align-items: start; margin: 0;
+}
+.film-first-controls > .pick-viewing-options { margin: 0; border-color: #edc976; border-radius: 8px; min-width: 0; }
+.film-first-controls > .pick-viewing-options[open] { grid-column: 1/-1; }
+.film-first-controls > .pick-viewing-options[open] ~ .pick-result-refresh { grid-column: 2; }
+.film-first-controls > .pick-viewing-options > summary {
+  border-radius: 7px; min-height: 44px; gap: 4px; padding: 6px 9px;
+  color: #1e160b; background: #edc976; font-size: .82rem; font-weight: 750; line-height: 1.1;
+}
+.film-first-controls > .pick-viewing-options[open] > summary { margin-bottom: 11px; border-radius: 7px 7px 0 0; }
+.film-first-controls .pick-result-refresh,
+.film-first-controls .film-first-save .taste-action-button {
+  min-height: 46px; min-width: 0; width: 100%;
+  justify-content: center; padding: 5px 4px; border: 1px solid #626069;
+  background: #181b22; color: #f4f0ea; white-space: normal; overflow-wrap: anywhere;
+  border-radius: 8px; line-height: 1.1; font-size: .75rem;
+}
+.film-first-controls .film-first-save { grid-column: 3; margin: 0; padding: 0; }
+.film-first-controls .film-first-save button.is-active { color: var(--film-gold); border-color: var(--film-gold); }
+.film-first-controls .film-first-save button.is-active svg { fill: currentColor; }
+.film-first-controls :is(summary, button):focus-visible, .film-first-quiet-link:focus-visible { outline: 2px solid var(--film-gold, #f4cd80); outline-offset: 3px; }
+.film-first-quiet-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: #ece1ce; font-size: .82rem; text-underline-offset: 3px; }
+.film-first-request-tools { min-width: 0; margin-top: 6px; border-top: 1px solid var(--rb-line,#35363a); }
+.film-first-request-tools .picker-request { margin-block: 7px 4px; padding: 0; border: 0; }
+.film-first-request-tools .picker-request p { overflow-wrap: anywhere; }
+.film-first-request-tools + .picker-adjustments { margin-top: 7px !important; }
+.film-first-request-tools + .picker-adjustments .picker-refinements > summary { min-height: 53px; padding: 9px 13px; }
+.film-first-request-tools + .picker-adjustments .picker-refinements-intro { font-size: .75rem; }
+.film-first-detail .detail-title {
+  font: 400 clamp(2.625rem, 6vw, 5.625rem)/.98 var(--film-serif) !important;
+  letter-spacing: -.055em; overflow-wrap: anywhere; color: #faf6ed;
+}
+.film-first-detail .detail-identity .detail-meta-strip { margin-block: 9px 5px; }
+.film-first-detail .detail-meta-pill { color: var(--film-soft); }
+.film-first-detail .film-first-story { margin-top: 19px; }
+.film-first-detail .film-first-story h2 { margin: 0 0 7px; }
+.film-first-detail .film-first-story p { margin: 0; }
+.film-first-detail .film-first-trailer { display: flex; width: max-content; max-width: 100%; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px; padding: 0; color: var(--film-gold); }
+.film-first-detail-links { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; grid-column: 1/-1; grid-row: 4; margin-top: 6px; }
+.film-first-detail-links > .detail-text-action { min-height: 44px; font-size: .83rem; }
+.film-first-detail .film-first-detail-links .detail-share { margin: 0; }
+.movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop { border: 0; background: var(--film-ink); }
+.movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-hero { background: transparent; }
+
+@media (max-width: 599px) {
+  .home-result-section.has-film-first-pick .picker-editorial.pick-result-stage { padding-top: 0; }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial {
+    display: flex; flex-direction: column; align-items: stretch; gap: 0;
+  }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial > .rb-editorial-backdrop {
+    width: 100vw; height: min(77vw, 330px); aspect-ratio: auto; margin-inline: calc((100% - 100vw)/2);
+    margin-block: 0; border-radius: 0; flex: none;
+  }
+  .film-first-decision.pick-primary-card--editorial > .rb-editorial-backdrop > img,
+  .film-first-detail.has-backdrop > .rb-editorial-backdrop > img { object-position: 49% 32%; }
+  :is(.film-first-decision,.film-first-detail) > .rb-editorial-backdrop::after {
+    background: linear-gradient(180deg, rgb(10 12 16 / .27), transparent 25%, transparent 49%, rgb(14 17 22 / .81) 83%, var(--film-ink) 100%);
+  }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial:has(> .rb-editorial-backdrop:not(.is-unavailable)) .pick-primary-heading {
+    position: relative; z-index: 1; margin-top: -68px; padding: 2px 0 0;
+  }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial .pick-primary-title {
+    font-size: clamp(2.5rem, 13vw, 3.65rem); line-height: .99; color: #fcf7ed;
+    text-shadow: 0 1px 8px #0e1116;
+  }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision .pick-primary-heading .movie-card-meta { margin-top: 9px; gap: 8px; }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision .pick-primary-fit-row { margin-block: 10px 11px; }
+  :is(.home-page .home-result-section,.browse-library-page) .picker-editorial .film-first-decision .pick-movie-utilities { margin-block: 1px 0; gap: 1px 14px; }
+  .film-first-decision .film-first-eyebrow { display: none; }
+  .film-first-decision.pick-primary-card--editorial .film-first-eyebrow { display: flex; }
+  .film-first-decision .pick-primary-fit-label { display: none; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop { overflow: visible; border-radius: 0; }
+  .film-first-detail.has-backdrop > .rb-editorial-backdrop {
+    border-radius: 0; width: 100vw; height: min(73vw, 310px); aspect-ratio: auto;
+    margin-inline: calc((100% - 100vw)/2);
+  }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-hero { position: relative; padding: 0 10px 8px; display: block; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop:has(> .rb-editorial-backdrop:not(.is-unavailable)) .detail-hero { margin-top: -49px; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop:has(> .rb-editorial-backdrop.is-unavailable) .detail-hero { padding-top: 16px; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-content-column { display: block; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-title {
+    font-size: clamp(2.5rem, 13vw, 3.65rem) !important; text-shadow: 0 1px 8px #0e1116;
+  }
+  .movie-details-page .detail-editorial-stage.film-first-detail .detail-hero-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .movie-details-page .detail-editorial-stage.film-first-detail .detail-hero-actions .detail-trailer-cta { flex: 1 0 130px; min-width: 0; }
+}
+
+@media (min-width: 600px) {
+  :is(.home-page .home-result-section, .browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial {
+    position: relative; display: block; min-height: 367px; padding: 26px; border-radius: 11px;
+    background: var(--film-ink); isolation: isolate;
+  }
+  .film-first-decision.pick-primary-card--editorial > .rb-editorial-backdrop,
+  .film-first-detail.has-backdrop > .rb-editorial-backdrop {
+    width: 72%; position: absolute; inset: 0 0 0 auto;
+    height: 100%; aspect-ratio: auto; z-index: -1;
+  }
+  :is(.film-first-decision,.film-first-detail) > .rb-editorial-backdrop::after {
+    background: linear-gradient(90deg, var(--film-ink), rgb(14 17 22 / .87) 29%, rgb(14 17 22 / .38) 55%, transparent 92%),
+    linear-gradient(0deg, var(--film-ink), transparent 28%);
+  }
+  :is(.home-page .home-result-section, .browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial .pick-primary-content {
+    width: min(52%, 575px); margin: 0; gap: 0;
+  }
+  :is(.home-page .home-result-section, .browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial .pick-primary-poster-link { display: none; }
+  :is(.home-page .home-result-section, .browse-library-page) .picker-editorial .film-first-decision.pick-primary-card--editorial:has(> .rb-editorial-backdrop.is-unavailable) .pick-primary-content { width: 100%; }
+  .film-first-decision .pick-primary-heading { display: block; }
+  .film-first-decision .pick-primary-content .movie-card-meta { margin-block: 8px 0; }
+  .film-first-decision .pick-primary-fit-row { margin-block: 12px 11px; }
+  .film-first-decision .pick-movie-utilities { margin-top: 4px; }
+  .film-first-detail.has-backdrop { position: relative; isolation: isolate; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-hero { display: block; padding: 27px; min-height: 370px; position: relative; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-poster-column { display: none; }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop .detail-content-column { width: min(52%, 575px); }
+  .movie-details-page .detail-editorial-stage.film-first-detail.has-backdrop:has(> .rb-editorial-backdrop.is-unavailable) .detail-content-column { width: 100%; }
+  .movie-details-page .film-first-detail .detail-hero-actions { margin-top: 14px; }
+}
+
+@media (max-width: 599px) {
+  /* The older mobile cards clip to their inset. Release that clip only while
+     showing the film-first result so the still really reaches the phone edges. */
+  .home-page .home-shell:has(> .has-film-first-pick) { padding-top: 0; overflow-x: visible; }
+  .home-page .has-film-first-pick .picker-editorial.pick-result-stage,
+  .home-page .has-film-first-pick .film-first-decision,
+  .browse-library-page .picker-editorial.pick-result-stage:has(.film-first-decision),
+  .browse-library-page .film-first-decision { overflow: visible; }
+  .home-page .has-film-first-pick .picker-editorial.pick-result-stage { padding-top: 0; margin-top: 0; }
+  .movie-details-page:has(.film-first-detail) .detail-shell { padding-top: 2px; }
+  .movie-details-page:has(.film-first-detail) .detail-topbar {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 2px 12px; margin-bottom: 4px; padding-block: 0;
+  }
+  .movie-details-page:has(.film-first-detail) .detail-topbar-return { min-height: 44px; margin: 0; }
+}

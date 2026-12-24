@@ -64,6 +64,8 @@ function PickResultPanel({
   showSessionPlaceholder = false,
   refineStatusLabel = "",
   showCompanion = false,
+  requestContext = null,
+  comparison = null,
   sharePrompt = "",
   tasteActionProps = {},
   loadingCopy = "",
@@ -140,7 +142,7 @@ function PickResultPanel({
               </div>
             </div>
           ) : null}
-          <article className={`pick-primary-card pick-primary-card--hero${primaryBackdrop ? " pick-primary-card--editorial" : ""}`} key={primaryMovie.id}>
+          <article className={`pick-primary-card pick-primary-card--hero${primaryBackdrop ? " pick-primary-card--editorial" : ""}${showCompanion ? " film-first-decision" : ""}`} key={primaryMovie.id}>
             {primaryBackdrop && <EditorialBackdrop key={primaryBackdrop} path={primaryBackdrop} />}
             <Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="pick-primary-poster-link">
               {primaryMovie.poster_path ? (
@@ -155,6 +157,7 @@ function PickResultPanel({
             </Link>
             <div className="pick-primary-content">
               <div className="pick-primary-heading">
+              {showCompanion && <p className="film-first-eyebrow"><span aria-hidden="true" />ReelBot’s pick</p>}
               <h3 className="pick-primary-title">
                 <Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="movie-title-link">
                   {primaryMovie.title}
@@ -173,15 +176,22 @@ function PickResultPanel({
               </div>
               </div>
               <div className="pick-primary-fit-row">
-                <span className="pick-primary-fit-label">{bestFitLabel}</span>
+                {(!showCompanion || (rationale?.fitLabel && rationale.fitLabel !== "Best fit")) && <span className="pick-primary-fit-label">{bestFitLabel}</span>}
                 {rationale?.summaryLine ? <p className="pick-primary-hook"><MovieCopy titles={[primaryMovie.title]}>{rationale.summaryLine}</MovieCopy></p> : null}
               </div>
 
 
               <div className="pick-result-actions-block">
                 <div className="pick-primary-actions">
-                  <div className="pick-primary-action-row pick-primary-action-row--primary">
-                    {showCompanion ? <Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="reelbot-inline-button reelbot-inline-button--solid pick-primary-main-action" onClick={event => { if (primaryActionLabel === "View details" && onPrimaryAction) { event.preventDefault(); onPrimaryAction(); } else trackProductEvent("pick_details_clicked", { movie_id: Number(primaryMovie.id) }); }}>View details</Link> : null}
+                  {showCompanion ? <div className="film-first-controls">
+                    <PickViewingOptions movie={primaryMovie} availability={primaryProviderEntry?.watch_providers} />
+                    {onRefreshChoices && !hideRefreshCta ? (
+                      <button type="button" className="reelbot-inline-button pick-primary-secondary-action pick-result-refresh" onClick={onRefreshChoices} disabled={refreshDisabled} title="Another movie for the same request">
+                        {refreshLabel}
+                      </button>
+                    ) : null}
+                    <TasteActionBar movie={primaryMovie} compact showSaveIcon iconOnlySave className="film-first-save" disabled={refreshDisabled} showSeenAction={false} showSkipAction={false} showVibeAction={false} />
+                  </div> : <div className="pick-primary-action-row pick-primary-action-row--primary">
                     {primaryActionLabel && onPrimaryAction && !showCompanion ? (
                       <button type="button" className="reelbot-inline-button reelbot-inline-button--solid pick-primary-main-action" onClick={onPrimaryAction}>
                         {primaryActionLabel}
@@ -211,8 +221,7 @@ function PickResultPanel({
                         {resetLabel}
                       </button>
                     ) : null}
-                  </div>
-                  {showCompanion ? <PickViewingOptions movie={primaryMovie} availability={primaryProviderEntry?.watch_providers} /> : null}
+                  </div>}
                   {recoveryPlacement !== "refinement" || !showCompanion ? recoveryContent : null}
                   {refreshExhaustionMessage ? (
                     <p className="pick-refresh-hint">{refreshExhaustionMessage}</p>
@@ -248,7 +257,7 @@ function PickResultPanel({
               </div>
               <ProviderBadgeRow badges={primaryProviderEntry?.provider_badges} compact />
               {showCompanion ? <div className="pick-movie-utilities">
-                <TasteActionBar movie={primaryMovie} compact showSaveIcon disabled={refreshDisabled} showSeenAction={false} showSkipAction={false} showVibeAction={false} />
+<Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="film-first-quiet-link" onClick={event => { if (primaryActionLabel === "View details" && onPrimaryAction) { event.preventDefault(); onPrimaryAction(); } else trackProductEvent("pick_details_clicked", { movie_id: Number(primaryMovie.id) }); }}>Full details <span aria-hidden="true">→</span></Link>
                 {primaryActionLabel === "Watch trailer" && onPrimaryAction ? <button className="pick-share-trigger" type="button" onClick={onPrimaryAction}>Watch trailer</button> : null}
                 <SharePick movie={primaryMovie} why={rationale?.summaryLine || rationale?.decisionSentence || primaryMovie.reason || ''} prompt={sharePrompt} disabled={refreshDisabled} />
               </div> : null}
@@ -256,9 +265,11 @@ function PickResultPanel({
             </div>
           </article>
 
+          {showCompanion && requestContext ? <div className="film-first-request-tools">{requestContext}</div> : null}
           {showCompanion ? <PickCompanion recovery={recoveryPlacement === "refinement" ? recoveryContent : null} movie={primaryMovie} alternatives={visibleBackupMovies} refineActions={availableRefineActions} onRefine={onRefineAction} disabled={refreshDisabled} /> : null}
 
 
+          {comparison}
           {visibleBackupMovies.length ? (
             <section className="pick-backups-block">
               <div className="pick-backups-head">

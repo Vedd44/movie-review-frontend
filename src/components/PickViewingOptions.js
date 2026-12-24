@@ -26,7 +26,7 @@ export default function PickViewingOptions({ movie, availability }) {
       <div className="pick-viewing-options-content">
         {groups.length > 0 ? (
           <>
-            <p>Reported for {region === "US" ? "the U.S." : region}. Availability may change.</p>
+            <p>Reported for {region === "US" ? "the United States" : region}. Availability may change.</p>
             <dl>
               {groups.map(({ key, label, names }) =>
                 <div key={key}><dt>{label}</dt><dd>{names.join(", ")}</dd></div>)}

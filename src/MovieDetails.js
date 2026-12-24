@@ -395,7 +395,7 @@ function MovieDetails() {
         </nav>
 
 
-        <div className={editorialBackdrop ? "detail-editorial-stage has-backdrop" : "detail-editorial-stage"}>
+        <div className={`detail-editorial-stage${sharedPick ? "" : " film-first-detail"}${editorialBackdrop ? " has-backdrop" : ""}`}>
         {editorialBackdrop && <EditorialBackdrop key={editorialBackdrop} path={editorialBackdrop} />}
         <section className="detail-hero" style={sharedPick && movie.backdrop_path ? { backgroundImage: `linear-gradient(90deg, rgba(8, 11, 22, 0.92), rgba(8, 11, 22, 0.78)), url(https://image.tmdb.org/t/p/w1280${movie.backdrop_path})` } : undefined}>
           <div className="detail-poster-column">{movie.poster_path ? <img src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`} srcSet={`https://image.tmdb.org/t/p/w185${movie.poster_path} 185w, https://image.tmdb.org/t/p/w500${movie.poster_path} 500w`} sizes="(max-width: 599px) 100px, (max-width: 900px) 230px, 260px" alt={`${movie.title} poster`} className="detail-poster" width="500" height="750" fetchPriority="high" decoding="async" /> : <ArtworkFallback className="detail-poster no-poster" />}</div>
@@ -419,7 +419,7 @@ function MovieDetails() {
                   </a>
                 ) : null}
               </div>
-              <DetailShare key={getMoviePath(movie)} path={getMoviePath(movie)} title={`${movie.title}${movie.release_year ? ` (${movie.release_year})` : ""} | ReelBot`} name={movie.title} />
+              {sharedPick && <DetailShare key={getMoviePath(movie)} path={getMoviePath(movie)} title={`${movie.title}${movie.release_year ? ` (${movie.release_year})` : ""} | ReelBot`} name={movie.title} />}
               <div className="detail-meta-strip">{metaItems.map((item) => <span key={item} className="detail-meta-pill">{item}</span>)}</div>
               {movie.genre_names?.length ? <p className="detail-genres">{movie.genre_names.join(" · ")}</p> : null}
               {movie.director_credit?.id ? <p className="detail-director-line">Directed by <Link to={getPersonPath(movie.director_credit)}>{movie.director_credit.name}</Link></p> : movie.director ? <p className="detail-director-line">Directed by {movie.director}</p> : null}
@@ -432,11 +432,23 @@ function MovieDetails() {
             <div className="detail-hero-actions detail-hero-actions--simplified" role="group" aria-label="Movie actions">
               <button type="button" className="detail-trailer-cta" onClick={() => { trackProductEvent("watch_options_clicked", {movie_id:Number(movie.id)}); jumpTo("where-to-watch"); }}>Where to Watch</button>
               <TasteActionBar movie={movie} compact showSeenAction={false} showSkipAction={false} showVibeAction={false} />
-              <button type="button" className="detail-text-action detail-text-action--hero" onClick={() => jumpTo("cast-and-details")}>Cast &amp; details <span className="detail-action-icon detail-action-icon--down" aria-hidden="true"></span></button>
-              {movie.trailer?.key ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={() => { setIsTrailerOpen(true); trackProductEvent("trailer_clicked", { movie_id: Number(movie.id) }); }}>Watch trailer <span className="detail-action-icon detail-action-icon--external" aria-hidden="true"></span></button> : null}
-              {canTryAnother ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={backToPick}>Try another</button> : null}
+              {sharedPick && <button type="button" className="detail-text-action detail-text-action--hero" onClick={() => jumpTo("cast-and-details")}>Cast &amp; details <span className="detail-action-icon detail-action-icon--down" aria-hidden="true"></span></button>}
+              {sharedPick && movie.trailer?.key ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={() => { setIsTrailerOpen(true); trackProductEvent("trailer_clicked", { movie_id: Number(movie.id) }); }}>Watch trailer <span className="detail-action-icon detail-action-icon--external" aria-hidden="true"></span></button> : null}
+              {sharedPick && canTryAnother ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={backToPick}>Try another</button> : null}
             </div>
-            {!sharedPick && <div className="detail-description-block"><div className="detail-description-label">The story</div><p className="detail-description">{movieDescription.length > 240 && !showFullSynopsis ? `${movieDescription.slice(0, movieDescription.lastIndexOf(" ", 240))}…` : movieDescription}</p>{movieDescription.length > 240 ? <button type="button" className="rb-synopsis-toggle" onClick={() => setShowFullSynopsis((current) => !current)} aria-expanded={showFullSynopsis}>{showFullSynopsis ? "Show less" : "Read full synopsis"}</button> : null}</div>}
+            {!sharedPick && <>
+              <section className="detail-description-block film-first-story" aria-labelledby="film-first-story-title">
+                <h2 id="film-first-story-title" className="detail-description-label">Synopsis</h2>
+                <p className="detail-description">{movieDescription.length > 240 && !showFullSynopsis ? `${movieDescription.slice(0, movieDescription.lastIndexOf(" ", 240))}…` : movieDescription}</p>
+                {movieDescription.length > 240 ? <button type="button" className="rb-synopsis-toggle" onClick={() => setShowFullSynopsis((current) => !current)} aria-expanded={showFullSynopsis}>{showFullSynopsis ? "Show less" : "Read full synopsis"}</button> : null}
+                {movie.trailer?.key ? <button type="button" className="detail-text-action film-first-trailer" onClick={() => { setIsTrailerOpen(true); trackProductEvent("trailer_clicked", { movie_id: Number(movie.id) }); }}>Watch trailer <span className="detail-action-icon detail-action-icon--external" aria-hidden="true"></span></button> : null}
+              </section>
+              <div className="film-first-detail-links" aria-label="More movie options" role="group">
+                <DetailShare key={getMoviePath(movie)} path={getMoviePath(movie)} title={`${movie.title}${movie.release_year ? ` (${movie.release_year})` : ""} | ReelBot`} name={movie.title} />
+                <button type="button" className="detail-text-action detail-text-action--hero" onClick={() => jumpTo("cast-and-details")}>Cast &amp; details <span className="detail-action-icon detail-action-icon--down" aria-hidden="true"></span></button>
+                {canTryAnother ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={backToPick}>Try another</button> : null}
+              </div>
+            </>}
           </div>
         </section>
         </div>

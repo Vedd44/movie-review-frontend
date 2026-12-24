@@ -12,6 +12,7 @@ function TasteActionBar({
   buttonClassName = "",
   showSaveAction = true,
   showSaveIcon = false,
+  iconOnlySave = false,
   showFeedbackIcons = false,
   showFeedbackConfirmation = false,
   showSeenAction = true,
@@ -112,9 +113,11 @@ function TasteActionBar({
           onClick={() => handleAction("watchlist", () => actions.toggleWatchlist(movie))}
           disabled={isBusy}
           aria-pressed={tasteState.inWatchlist}
+          aria-label={iconOnlySave ? (tasteState.inWatchlist ? savedLabel : saveLabel) : undefined}
+          title={iconOnlySave ? (tasteState.inWatchlist ? savedLabel : saveLabel) : undefined}
         >
           {showSaveIcon ? <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4V3Z" /></svg> : null}
-          {pendingAction === "watchlist" ? "Saving…" : tasteState.inWatchlist ? savedLabel : saveLabel}
+          {!iconOnlySave && (pendingAction === "watchlist" ? "Saving…" : tasteState.inWatchlist ? savedLabel : saveLabel)}
         </button>
       ) : null}
       {showSeenAction ? (

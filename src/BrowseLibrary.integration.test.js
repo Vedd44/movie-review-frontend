@@ -20,11 +20,11 @@ test('failed continuation keeps the successful pick and visibly explains the lim
  await screen.findByRole('heading', {name:'Movies'});
  fireEvent.click(screen.getByRole('button', {name:'Ask ReelBot to pick one'}));
  fireEvent.click(screen.getByRole('button', {name:'Pick for me',exact:true}));
- await screen.findByRole('link', {name:'View details'});
+ await screen.findByRole('link', {name:'Full details'});
  axios.post.mockResolvedValueOnce({data:{primary:null,alternates:[],no_pick_reason:'no_suitable_candidate',user_message:'No other film fits the active runtime limit. Would you like to relax it?'}});
  fireEvent.click(screen.getByRole('button', {name:'Get another pick'}));
  expect(await screen.findByText('No other film fits the active runtime limit. Would you like to relax it?')).toBeInTheDocument();
- expect(screen.getByRole('link', {name:'View details'})).toBeInTheDocument();
+ expect(screen.getByRole('link', {name:'Full details'})).toBeInTheDocument();
 });
 jest.mock("./hooks/useTasteProfile");
 jest.mock("./context/AuthContext", () => ({ useAuth: jest.fn() }));
@@ -103,7 +103,7 @@ test.each(['button', 'Enter'])("filter-only picking has one clear action and pre
   expect(screen.getByRole('button', { name: 'Pick for me' })).toBeEnabled();
   if (method === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
   else fireEvent.click(screen.getByRole('button', { name: 'Pick for me' }));
-  await screen.findByRole('link', { name: 'View details' });
+  await screen.findByRole('link', { name: 'Full details' });
   expect(axios.post).toHaveBeenCalledTimes(1);
   expect(axios.post.mock.calls[0][1]).toMatchObject({ prompt: '', view: 'latest', mood: 'dark', genre: '28', runtime: 'under_two_hours', include_theatrical: false });
 });
@@ -144,7 +144,7 @@ test('pending picks prevent another submission and failed picks restore the same
   expect(screen.getByRole('textbox', { name: 'Add a vibe (optional)' })).toHaveValue('A quiet mystery');
   expect(screen.getByRole('checkbox', { name: 'Include movies still in theaters' })).toBeChecked();
   fireEvent.click(screen.getByRole('button', { name: 'Pick for me' }));
-  await screen.findByRole('link', { name: 'View details' });
+  await screen.findByRole('link', { name: 'Full details' });
   expect(axios.post).toHaveBeenCalledTimes(2);
   expect(axios.post.mock.calls[1][1]).toMatchObject({ prompt: 'A quiet mystery', include_theatrical: true });
   logged.mockRestore();

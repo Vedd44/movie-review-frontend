@@ -606,6 +606,8 @@ function BrowseLibrary() {
     structuredData: browseStructuredData,
   });
 
+                const libraryRequestContext = (<PickRequestContext prompt={(pickLoading ? submittedLibraryPrompt : pickResult?.sharePrompt) || activeFilterChips.map(chip => chip.label).join(" · ") || "Choose something worth watching from Browse"} disabled={pickLoading} onReset={pickResult?.primary ? handleStartFreshLibraryPick : undefined} onEdit={() => { setPickPrompt(pickResult?.sharePrompt || submittedLibraryPrompt); setIsLibraryRequestEditing(true); window.requestAnimationFrame(() => { document.getElementById("library-pick-prompt")?.focus({ preventScroll: true }); document.getElementById("library-pick-prompt")?.scrollIntoView({ behavior: "smooth", block: "center" }); }); }} />);
+
   return (
     <div className="browse-page browse-library-page">
       <div className="container browse-shell">
@@ -705,7 +707,8 @@ function BrowseLibrary() {
             </details>
             </div>
             <div id="library-reelbot-result">
-              {pickResult?.primary || pickLoading ? <div className="picker-browse-request"><h2 className="section-title">ReelBot’s pick</h2><PickRequestContext prompt={(pickLoading ? submittedLibraryPrompt : pickResult?.sharePrompt) || activeFilterChips.map(chip => chip.label).join(" · ") || "Choose something worth watching from Browse"} disabled={pickLoading} onReset={pickResult?.primary ? handleStartFreshLibraryPick : undefined} onEdit={() => { setPickPrompt(pickResult?.sharePrompt || submittedLibraryPrompt); setIsLibraryRequestEditing(true); window.requestAnimationFrame(() => { document.getElementById("library-pick-prompt")?.focus({ preventScroll: true }); document.getElementById("library-pick-prompt")?.scrollIntoView({ behavior: "smooth", block: "center" }); }); }} /></div> : null}
+              {pickResult?.primary || pickLoading ? <h2 className={`section-title${pickResult?.primary ? " rb-editorial-visually-hidden" : ""}`}>ReelBot’s pick</h2> : null}
+              {!pickResult?.primary && pickLoading ? libraryRequestContext : null}
               <PickResultPanel
                 loading={pickLoading}
                 error={pickError}
@@ -725,6 +728,7 @@ function BrowseLibrary() {
                 refineActions={pickResult?.primary ? LIBRARY_REFINE_ACTIONS : []}
                 onRefineAction={pickResult?.primary ? handleRefineLibraryPick : undefined}
                 showCompanion
+                requestContext={libraryRequestContext}
                 tasteActionProps={{ showSeenAction: false, showSkipAction: false, showVibeAction: false }}
                 refreshDisabled={pickLoading || isLibraryRequestEditing}
               />
@@ -749,7 +753,8 @@ function BrowseLibrary() {
           <div className="movie-list">
             {displayMovies.length > 0 ? (
               displayMovies.map((movie) => {
-                return (
+
+  return (
                 <article
                   key={movie.id}
                   className="movie-card movie-card--browse"

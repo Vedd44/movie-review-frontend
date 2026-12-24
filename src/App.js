@@ -21,6 +21,7 @@ import "./productPolish.css";
 import "./reelbotDesign.css";
 import "./pickerEditorial.css";
 import "./movieEditorial.css";
+import "./filmFirst.css";
 
 
 const CLOSE_TRANSIENT_UI_EVENT = "reelbot:close-transient-ui";

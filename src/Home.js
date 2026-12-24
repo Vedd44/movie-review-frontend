@@ -2008,6 +2008,16 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
     </section>
   ) : null;
 
+  const requestContext = (<PickRequestContext includeTheatrical={includeTheatrical} prompt={originalPickPrompt} disabled={isPickBusy} onReset={activePick ? handleStartFresh : undefined} onEdit={() => {
+                  setPickPrompt(originalPickPrompt); setDraftIncludeTheatrical(includeTheatrical); setIsRequestEditing(true);
+                  setFailedPickRequest(null); setPickError(null);
+                  setPickStatus(activePick ? PICK_STATUS.READY : PICK_STATUS.IDLE);
+                  window.requestAnimationFrame(() => {
+                    document.getElementById("pick-for-me")?.scrollIntoView({ behavior: "smooth", block: "start" });
+                    document.getElementById("pick-prompt-input")?.focus({ preventScroll: true });
+                  });
+                }} />);
+
   return (
     <div className={`browse-page home-page${isFeedRoute ? " feed-page" : ""}`}>
       {!isFeedRoute ? <section id="pick-for-me" className={`rb-intro${shouldRenderPickResultSection ? " rb-intro--has-pick" : ""}${shouldRenderPickResultSection && !isRequestEditing ? " rb-intro--request-sent" : ""}`} aria-labelledby="home-hero-title">
@@ -2084,45 +2094,15 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
 
       <div className="container browse-shell home-shell">
         {!isFeedRoute && shouldRenderPickResultSection ? (
-        <section id="your-pick" ref={pickResultSectionRef} className="pick-result-section home-result-section" aria-live="polite">
+        <section id="your-pick" ref={pickResultSectionRef} className={`pick-result-section home-result-section${activePick ? " has-film-first-pick" : ""}`} aria-live="polite">
           <div id="pick-result" aria-hidden="true"></div>
           <div className="section-header section-header--compact section-header--stacked-mobile">
             <div>
                 <h1 className="section-title">ReelBot’s pick</h1>
-                <PickRequestContext includeTheatrical={includeTheatrical} prompt={originalPickPrompt} disabled={isPickBusy} onReset={activePick ? handleStartFresh : undefined} onEdit={() => {
-                  setPickPrompt(originalPickPrompt); setDraftIncludeTheatrical(includeTheatrical); setIsRequestEditing(true);
-                  setFailedPickRequest(null); setPickError(null);
-                  setPickStatus(activePick ? PICK_STATUS.READY : PICK_STATUS.IDLE);
-                  window.requestAnimationFrame(() => {
-                    document.getElementById("pick-for-me")?.scrollIntoView({ behavior: "smooth", block: "start" });
-                    document.getElementById("pick-prompt-input")?.focus({ preventScroll: true });
-                  });
-                }} />
+                {!activePick && requestContext}
             </div>
           </div>
 
-          {activePick ? <PickContender
-            current={pickResult}
-            held={heldContender?.prompt === originalPickPrompt && heldContender?.includeTheatrical === includeTheatrical ? heldContender.pick : null}
-            disabled={isPickBusy || isRequestEditing}
-            onStay={() => {
-              if (!isPickBusy && !isRequestEditing) closePickComparison();
-            }}
-            onReturn={() => {
-              if (isPickBusy || isRequestEditing || !heldContender?.pick?.primary) return;
-              const previous = pickResult;
-              const next = heldContender.pick;
-              setPickResult(next);
-              setSwapQueue(buildSwapQueueFromPayload(next));
-              setCandidatePoolIds(next.candidate_pool_ids || []);
-              setRefinementState(next.resolved_refinement || null);
-              setSwapHistory(history => [...history.filter(item => String(item?.primary?.id) !== String(previous?.primary?.id)), previous].slice(-10));
-              setPickStatus(PICK_STATUS.READY);
-              setPickError(null);
-              setFailedPickRequest(null);
-              closePickComparison();
-            }}
-          /> : null}
           <PickResultPanel
             panelStatus={pickStatus}
             loading={isPickLoading}
@@ -2177,6 +2157,29 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
             showSessionPlaceholder={shouldShowPickSessionPlaceholder}
             showExpandedReasoning
             showCompanion
+            requestContext={requestContext}
+            comparison={activePick ? <PickContender
+            current={pickResult}
+            held={heldContender?.prompt === originalPickPrompt && heldContender?.includeTheatrical === includeTheatrical ? heldContender.pick : null}
+            disabled={isPickBusy || isRequestEditing}
+            onStay={() => {
+              if (!isPickBusy && !isRequestEditing) closePickComparison();
+            }}
+            onReturn={() => {
+              if (isPickBusy || isRequestEditing || !heldContender?.pick?.primary) return;
+              const previous = pickResult;
+              const next = heldContender.pick;
+              setPickResult(next);
+              setSwapQueue(buildSwapQueueFromPayload(next));
+              setCandidatePoolIds(next.candidate_pool_ids || []);
+              setRefinementState(next.resolved_refinement || null);
+              setSwapHistory(history => [...history.filter(item => String(item?.primary?.id) !== String(previous?.primary?.id)), previous].slice(-10));
+              setPickStatus(PICK_STATUS.READY);
+              setPickError(null);
+              setFailedPickRequest(null);
+              closePickComparison();
+            }}
+          /> : null}
             tasteActionProps={{
               showSeenAction: false,
               showSkipAction: false,

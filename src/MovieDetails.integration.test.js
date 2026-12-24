@@ -94,7 +94,7 @@ test("presents one contextual ReelBot entry point and factual watch providers", 
   window.removeEventListener("reelbot:open-ask", askListener);
 });
 
-test("groups movie hero actions in the intended order", async () => {
+test("leads with Watch and Save and keeps Trailer with the synopsis", async () => {
   render(
     <MemoryRouter initialEntries={["/movies/aliens-1986"]}>
       <Routes><Route path="/movies/:movieSlug" element={<MovieDetails />} /></Routes>
@@ -106,9 +106,9 @@ test("groups movie hero actions in the intended order", async () => {
   expect(within(actionGroup).getAllByRole("button").map((button) => button.textContent.trim())).toEqual([
     "Where to Watch",
     "Save",
-    "Cast & details",
-    "Watch trailer",
   ]);
+  expect(within(screen.getByRole("region", { name: "Synopsis" })).getByRole("button", { name: "Watch trailer" })).toBeVisible();
+  expect(within(screen.getByRole("group", { name: "More movie options" })).getByRole("button", { name: "Cast & details" })).toBeVisible();
 });
 
 test("does not reuse historical recommendation context for a direct, search, or browse visit", async () => {
