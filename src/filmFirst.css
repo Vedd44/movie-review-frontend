@@ -37,9 +37,17 @@
 .film-first-controls .film-first-save button.is-active svg { fill: currentColor; }
 .film-first-controls :is(summary, button):focus-visible, .film-first-quiet-link:focus-visible { outline: 2px solid var(--film-gold, #f4cd80); outline-offset: 3px; }
 .film-first-quiet-link { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; color: #ece1ce; font-size: .82rem; text-underline-offset: 3px; }
-.film-first-request-tools { min-width: 0; margin-top: 6px; border-top: 1px solid var(--rb-line,#35363a); }
-.film-first-request-tools .picker-request { margin-block: 7px 4px; padding: 0; border: 0; }
-.film-first-request-tools .picker-request p { overflow-wrap: anywhere; }
+.film-first-request-tools { min-width: 0; margin-top: 6px; border-block: 1px solid var(--rb-line,#35363a); }
+.film-first-request-tools .picker-request { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px 14px; margin: 0; padding-block: 8px; border: 0; }
+.film-first-request-tools .picker-request .picker-request-copy { padding: 0; min-width: 0; }
+.film-first-request-tools .picker-request .picker-request-label { display: block; margin-bottom: 4px; color: var(--rb-muted,#b8b7b4); font-weight: 650; }
+.film-first-request-tools .picker-request p { overflow-wrap: anywhere; line-height: 1.35; }
+.film-first-request-tools .picker-request p.picker-request-scope { margin-top: 4px; color: var(--rb-muted,#b8b7b4); font-size: .75rem; }
+.film-first-request-tools .picker-request .picker-request-actions { gap: 0 12px; }
+.film-first-request-tools .picker-request-actions button:focus-visible { outline: 2px solid var(--rb-gold,#f4cd80); outline-offset: 3px; }
+@media (max-width: 599px) {
+  .film-first-request-tools .picker-request .picker-request-actions { flex-direction: column; align-items: flex-end; }
+}
 .film-first-request-tools + .picker-adjustments { margin-top: 7px !important; }
 .film-first-request-tools + .picker-adjustments .picker-refinements > summary { min-height: 53px; padding: 9px 13px; }
 .film-first-request-tools + .picker-adjustments .picker-refinements-intro { font-size: .75rem; }

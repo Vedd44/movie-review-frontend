@@ -1,3 +1,4 @@
+import { isPlainPickLinkClick } from "../homePickReturn";
 import ArtworkFallback from "./ArtworkFallback";
 import EditorialBackdrop, { getEditorialBackdrop } from "./EditorialBackdrop";
 import PickViewingOptions from "./PickViewingOptions";
@@ -21,6 +22,7 @@ const shouldShowAvailabilityChip = (status) => Boolean(status?.theater_only && s
 
 function PickResultPanel({
   id,
+  homePickEntryKey,
   panelStatus = "idle",
   loading,
   error,
@@ -87,7 +89,7 @@ function PickResultPanel({
   const providerMap = useWatchProviderBadges(
     useMemo(() => [primaryMovie?.id, ...visibleBackupMovies.map((movie) => movie.id)].filter(Boolean), [primaryMovie, visibleBackupMovies])
   );
-  const reelbotPickLinkState = (movie) => ({ ...getRecommendationMovieState(movie), restorePickSession: true });
+  const reelbotPickLinkState = (movie) => ({ ...getRecommendationMovieState(movie), restorePickSession: true, ...(homePickEntryKey ? { homePickEntryKey } : {}) });
   const hasPrimaryMovie = Boolean(primaryMovie);
   const isActivePickLoading = hasPrimaryMovie && (loading || panelStatus === "loading_swap");
   const shouldShowStandaloneLoading = loading && !hasPrimaryMovie;
@@ -257,7 +259,7 @@ function PickResultPanel({
               </div>
               <ProviderBadgeRow badges={primaryProviderEntry?.provider_badges} compact />
               {showCompanion ? <div className="pick-movie-utilities">
-<Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="film-first-quiet-link" onClick={event => { if (primaryActionLabel === "View details" && onPrimaryAction) { event.preventDefault(); onPrimaryAction(); } else trackProductEvent("pick_details_clicked", { movie_id: Number(primaryMovie.id) }); }}>Full details <span aria-hidden="true">→</span></Link>
+<Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="film-first-quiet-link" onClick={event => { if (isPlainPickLinkClick(event) && primaryActionLabel === "View details" && onPrimaryAction) { event.preventDefault(); onPrimaryAction(); } else trackProductEvent("pick_details_clicked", { movie_id: Number(primaryMovie.id) }); }}>Full details <span aria-hidden="true">→</span></Link>
                 {primaryActionLabel === "Watch trailer" && onPrimaryAction ? <button className="pick-share-trigger" type="button" onClick={onPrimaryAction}>Watch trailer</button> : null}
                 <SharePick movie={primaryMovie} why={rationale?.summaryLine || rationale?.decisionSentence || primaryMovie.reason || ''} prompt={sharePrompt} disabled={refreshDisabled} />
               </div> : null}

@@ -88,7 +88,10 @@ test('keeps submitted request beside the pick and Edit restores it without anoth
   fireEvent.change(input,{target:{value:'A clever mystery under 100 minutes'}});
   fireEvent.click(screen.getByRole('button',{name:'Find my movie'}));
   await screen.findByRole('heading',{name:'Aliens'});
-  expect(screen.getByText('A clever mystery under 100 minutes')).toBeVisible();
+  const brief = screen.getByRole('group', { name: 'Your request' });
+  expect(within(brief).getByText('A clever mystery under 100 minutes')).toBeVisible();
+  expect(within(brief).getByRole('button', { name: 'Edit', exact: true })).toBeVisible();
+  expect(within(brief).queryByText('Search includes theater-only movies')).not.toBeInTheDocument();
   expect(input).not.toBeVisible();
   const calls=axios.post.mock.calls.length;
   fireEvent.click(screen.getByRole('button',{name:'Edit',exact:true}));

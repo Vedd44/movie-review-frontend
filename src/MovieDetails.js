@@ -1,3 +1,4 @@
+import { canGoBackToHomePick } from "./homePickReturn";
 import "./collectionVisit.css";
 import { getCollectionReturn } from "./collectionVisit";
 import DetailShare from "./components/DetailShare";
@@ -355,11 +356,22 @@ function MovieDetails() {
 
   const collectionReturn = !shareId && !sharedPick ? getCollectionReturn(location.state, movie) : null;
 
-  const backToPick = () => navigate("/#pick-result", { state: { restorePickSession: true, scrollToPickResult: true } });
+  const hasPickReturn = !shareId && !sharedPick && canGoBackToHomePick(location.state, user?.id || "guest");
+  const backToPick = () => {
+    if (hasPickReturn) {
+      navigate(-1);
+      return;
+    }
+    navigate("/#pick-result", { state: { restorePickSession: true, scrollToPickResult: true } });
+  };
+  const pickReturnButton = (hasPickReturn || canTryAnother) ? (
+    <button type="button" className="detail-text-action detail-topbar-return" onClick={backToPick}>Back to your pick</button>
+  ) : null;
 
   if (fallback && (loading || (error && error !== "not-found"))) {
     return (
       <section className="container page-unavailable">
+        {pickReturnButton}
         <h1>{fallback.title}</h1>
         {fallback.facts.length > 0 && <p>{fallback.facts.join(" · ")}</p>}
         {fallback.description && <p>{fallback.description}</p>}
@@ -374,8 +386,8 @@ function MovieDetails() {
     );
   }
   if (loading) return <div className="loading-message" role="status"><span className="status-glyph" aria-hidden="true"></span><span>Loading movie details...</span></div>;
-  if (error === "not-found") return <NotFound title="Movie not found" />;
-  if (error) return <section className="container page-unavailable"><h1>Unable to load this movie</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button></section>;
+  if (error === "not-found" && !hasPickReturn) return <NotFound title="Movie not found" />;
+  if (error) return <section className="container page-unavailable">{pickReturnButton}<h1>{error === "not-found" ? "Movie not found" : "Unable to load this movie"}</h1><p role="alert">{error === "not-found" ? "This movie page couldn’t be found." : error}</p><button className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button></section>;
   if (!movie) return <p className="error-message">No data available.</p>;
 
   const editorialBackdrop = !sharedPick ? getEditorialBackdrop(movie.backdrop_path) : "";
@@ -391,7 +403,7 @@ function MovieDetails() {
             <Link to="/browse" className="detail-breadcrumb-link">Browse</Link><span className="detail-breadcrumb-separator" aria-hidden="true">/</span>
             <span className="detail-breadcrumb-current" aria-current="page">{movie.title}</span>
           </div>
-          {canTryAnother ? <button type="button" className="detail-text-action detail-topbar-return" onClick={backToPick}>Back to your pick</button> : collectionReturn ? <Link className="detail-text-action detail-topbar-return detail-collection-return" to={collectionReturn.path}>Back to {collectionReturn.title}</Link> : null}
+          {pickReturnButton || (collectionReturn ? <Link className="detail-text-action detail-topbar-return detail-collection-return" to={collectionReturn.path}>Back to {collectionReturn.title}</Link> : null)}
         </nav>
 
 

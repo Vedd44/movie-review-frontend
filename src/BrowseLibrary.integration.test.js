@@ -104,6 +104,10 @@ test.each(['button', 'Enter'])("filter-only picking has one clear action and pre
   if (method === 'Enter') fireEvent.keyDown(input, { key: 'Enter' });
   else fireEvent.click(screen.getByRole('button', { name: 'Pick for me' }));
   await screen.findByRole('link', { name: 'Full details' });
+  const brief = screen.getByRole("group", { name: "Your request" });
+  expect(within(brief).getByText("Now Playing · Action · Under 2 hours · Dark")).toBeVisible();
+  expect(within(brief).getByRole("button", { name: "Edit" })).toBeVisible();
+  expect(within(brief).queryByText("No specific request")).not.toBeInTheDocument();
   expect(axios.post).toHaveBeenCalledTimes(1);
   expect(axios.post.mock.calls[0][1]).toMatchObject({ prompt: '', view: 'latest', mood: 'dark', genre: '28', runtime: 'under_two_hours', include_theatrical: false });
 });
@@ -229,10 +233,11 @@ test("changing a filter resets progressive results to the filtered first page", 
 
 
 test("editing and cancelling a Browse request preserves the displayed pick without another request", async () => {
-  render(<MemoryRouter><BrowseLibrary /></MemoryRouter>);
+  render(<MemoryRouter initialEntries={["/browse?runtime=under_two_hours"]}><BrowseLibrary /></MemoryRouter>);
   fireEvent.click(await screen.findByRole("button", { name: /Ask ReelBot to pick one/i }));
   const picker = document.getElementById("library-reelbot-picker");
   fireEvent.change(within(picker).getByRole("textbox", { name: "Add a vibe (optional)" }), {target:{value:"A smart sci-fi movie"}});
+  fireEvent.click(within(picker).getByLabelText("Include movies still in theaters"));
   fireEvent.click(within(picker).getByRole("button", { name: "Pick for me" }));
   await waitFor(() => expect(within(picker).getByRole("heading", {name:"Aliens"})).toBeInTheDocument());
   expect(useAuth().maybePromptToSavePicks).not.toHaveBeenCalled();
@@ -240,7 +245,10 @@ test("editing and cancelling a Browse request preserves the displayed pick witho
   fireEvent.click(within(picker).getByRole("button", {name:"Create account"}));
   expect(useAuth().openAuthPrompt).toHaveBeenCalledWith("session_browse_inline");
   const count = axios.post.mock.calls.length;
-  expect(within(picker).getByText("A smart sci-fi movie")).toBeVisible();
+  const brief = within(picker).getByRole("group", { name: "Your request" });
+  expect(within(brief).getByText("A smart sci-fi movie")).toBeVisible();
+  expect(within(brief).getByText("Under 2 hours")).toBeVisible();
+  expect(within(brief).getByText("Search includes theater-only movies")).toBeVisible();
   expect(within(picker).queryByRole("textbox")).not.toBeInTheDocument();
   fireEvent.click(within(picker).getByRole("button", {name:"Edit"}));
   fireEvent.change(within(picker).getByRole("textbox", {name:"Add a vibe (optional)"}), {target:{value:"Different draft"}});

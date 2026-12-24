@@ -1,11 +1,12 @@
+import { consumeHomePickReturn, getHomePickReturn, isPlainPickLinkClick, rememberHomePickReturn } from "./homePickReturn";
 import { MovieNewsHome } from "./news/MovieNews";
 import { createActivityRequestId, recordRequestActivity, deferProductTelemetry } from "./productTelemetry";
 import productCopy from "./productCopy";
 import WatchCheckIn from "./components/WatchCheckIn";
 import ArtworkFallback from "./components/ArtworkFallback";
 import HomeHeadline from "./components/HomeHeadline";
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useNavigationType } from "react-router-dom";
 import axios from "axios";
 import "./App.css";
 import MovieCardMeta from "./components/MovieCardMeta";
@@ -668,6 +669,8 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
   const location = useLocation();
   const navigate = useNavigate();
   const { user, openAuthPrompt } = useAuth();
+  const navigationType = useNavigationType();
+  const pickIdentity = user?.id || "guest";
   const initialPickSessionRef = useRef(null);
   const initialFeedStateRef = useRef(null);
 
@@ -743,6 +746,45 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
     // to the chosen movie instead of leaving it on a detached control.
     window.requestAnimationFrame(() => pickResultSectionRef.current?.querySelector(".pick-primary-title a")?.focus());
   };
+  const primaryPickId = pickResult?.primary?.id;
+  const restoredPickEntryRef = useRef(null);
+  const returningToPick = !isFeedRoute && navigationType === "POP"
+    ? getHomePickReturn(location.key, pickIdentity, primaryPickId) : null;
+  const capturePickReturn = (event) => {
+    if (!primaryPickId || !isPlainPickLinkClick(event)) return;
+    const link = event.target.closest?.('a[href^="/movies/"]');
+    if (!link) return;
+    const href = link?.getAttribute("href");
+    const matchingLinks = [...event.currentTarget.querySelectorAll("a[href]")]
+      .filter((candidate) => candidate.getAttribute("href") === href);
+    const linkIndex = matchingLinks.indexOf(link);
+    if (linkIndex < 0 || (link.target && link.target !== "_self")) return;
+    rememberHomePickReturn({
+      entryKey: location.key, identity: pickIdentity, primaryId: primaryPickId, href, linkIndex,
+      viewportTop: link.getBoundingClientRect().top,
+    });
+  };
+  useLayoutEffect(() => {
+    if (!returningToPick) return undefined;
+    // Wait until the result has remounted, then restore the triggering link
+    // relative to the viewport, rather than the old document's pixel offset.
+    const frame = window.requestAnimationFrame(() => {
+      const section = pickResultSectionRef.current;
+      if (!section) return;
+      const links = [...section.querySelectorAll("a[href]")]
+        .filter((link) => link.getAttribute("href") === returningToPick.href);
+      const target = links[returningToPick.linkIndex] || links[0];
+      if (target) {
+        target.focus({ preventScroll: true });
+        window.scrollTo({ top: Math.max(0, window.scrollY + target.getBoundingClientRect().top - returningToPick.viewportTop), behavior: "instant" });
+      } else {
+        section.scrollIntoView({ block: "start", behavior: "instant" });
+      }
+      restoredPickEntryRef.current = location.key;
+      consumeHomePickReturn(location.key);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [location.key, returningToPick]);
   const restoreStatusTimeoutRef = useRef(null);
   const pickRequestVersionRef = useRef(0);
   const pickControllerRef = useRef(null);
@@ -991,7 +1033,7 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
   }, [isFeedRoute, location.pathname]);
 
   useEffect(() => {
-    if (!location.hash) {
+    if (!location.hash || returningToPick || restoredPickEntryRef.current === location.key) {
       return;
     }
 
@@ -1012,7 +1054,7 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
     return () => window.clearTimeout(timeoutId);
   // An anchor is a navigation request, not a standing scroll target. Feed
   // updates must not pull someone back to the hero after they start browsing.
-  }, [location.key, location.pathname, location.hash, scrollToPickResults, scrollToSection]);
+  }, [location.key, location.pathname, location.hash, returningToPick, scrollToPickResults, scrollToSection]);
 
   useEffect(() => {
     if (!location.state?.restorePickSession && !location.state?.scrollToPickResult && !location.state?.focusPickPrompt) {
@@ -2094,7 +2136,7 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
 
       <div className="container browse-shell home-shell">
         {!isFeedRoute && shouldRenderPickResultSection ? (
-        <section id="your-pick" ref={pickResultSectionRef} className={`pick-result-section home-result-section${activePick ? " has-film-first-pick" : ""}`} aria-live="polite">
+        <section id="your-pick" ref={pickResultSectionRef} onClickCapture={capturePickReturn} className={`pick-result-section home-result-section${activePick ? " has-film-first-pick" : ""}`} aria-live="polite">
           <div id="pick-result" aria-hidden="true"></div>
           <div className="section-header section-header--compact section-header--stacked-mobile">
             <div>
@@ -2104,6 +2146,7 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
           </div>
 
           <PickResultPanel
+            homePickEntryKey={location.key}
             panelStatus={pickStatus}
             loading={isPickLoading}
             error={pickStatus === PICK_STATUS.ERROR ? pickError : ""}
@@ -2130,7 +2173,7 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
                 setIsPickTrailerOpen(true);
                 return;
               }
-              navigate(getMoviePath(activePick), { state: { ...getRecommendationMovieState(activePick), restorePickSession: true } });
+              navigate(getMoviePath(activePick), { state: { ...getRecommendationMovieState(activePick), restorePickSession: true, homePickEntryKey: location.key } });
             } : undefined}
             showDetailLink={false}
             refreshLabel={isSwapLoading ? "Swapping…" : "Get another pick"}

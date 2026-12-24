@@ -462,7 +462,17 @@ function BrowseLibrary() {
       } else {
         recordRequestActivity({request_id:activityRequestId,started_at:startedAt,prompt:nextPreferences.prompt,page:"browse",kind:response.data?.intent === "MOVIE_IDENTIFICATION"?"identification":"recommendation",movie_id:Number(normalizedPayload.primary?.id),movie_title:normalizedPayload.primary?.title,alternate_ids:(normalizedPayload.alternates||[]).map(movie=>Number(movie.id)),alternate_titles:(normalizedPayload.alternates||[]).map(movie=>movie.title).join(" · "),result_text:normalizedPayload.rationale?.primary_reason || normalizedPayload.rationale?.decisionSentence || normalizedPayload.primary?.reason || normalizedPayload.summary,outcome:response.data?.performance?.outcome||"pick",latency_ms:Date.now()-startedAt});
         trackProductEvent("recommendation_returned", { kind: response.data?.intent === "MOVIE_IDENTIFICATION" ? "identification" : "recommendation", page: "browse", latency_ms: Date.now() - startedAt, outcome: response.data?.intent === "MOVIE_IDENTIFICATION" ? "identification" : response.data?.performance?.outcome || "pick" });
-        setPickResult({ ...normalizedPayload, sharePrompt: nextPreferences.prompt });
+        setPickResult({
+          ...normalizedPayload,
+          sharePrompt: nextPreferences.prompt,
+          briefFilters: [
+            nextPreferences.view !== "popular" ? getViewLabel(nextPreferences.view) : null,
+            nextPreferences.genre !== "all" ? genres.find(genre => String(genre.id) === String(nextPreferences.genre))?.name : null,
+            nextPreferences.runtime !== "any" ? PICK_RUNTIME_OPTIONS.find(option => option.id === nextPreferences.runtime)?.label : null,
+            nextPreferences.mood !== "all" ? MOOD_FILTERS.find(filter => filter.id === nextPreferences.mood)?.label : null,
+          ].filter(Boolean),
+          briefIncludesTheatrical: Boolean(nextPreferences.include_theatrical),
+        });
         setSwapQueue(buildSwapQueueFromPayload(normalizedPayload));
         setCandidatePoolIds(Array.isArray(normalizedPayload.candidate_pool_ids) ? normalizedPayload.candidate_pool_ids : []);
         setRefinementState(normalizedPayload.resolved_refinement || options.refinement || null);
@@ -606,7 +616,24 @@ function BrowseLibrary() {
     structuredData: browseStructuredData,
   });
 
-                const libraryRequestContext = (<PickRequestContext prompt={(pickLoading ? submittedLibraryPrompt : pickResult?.sharePrompt) || activeFilterChips.map(chip => chip.label).join(" · ") || "Choose something worth watching from Browse"} disabled={pickLoading} onReset={pickResult?.primary ? handleStartFreshLibraryPick : undefined} onEdit={() => { setPickPrompt(pickResult?.sharePrompt || submittedLibraryPrompt); setIsLibraryRequestEditing(true); window.requestAnimationFrame(() => { document.getElementById("library-pick-prompt")?.focus({ preventScroll: true }); document.getElementById("library-pick-prompt")?.scrollIntoView({ behavior: "smooth", block: "center" }); }); }} />);
+  const libraryRequestContext = (
+    <PickRequestContext
+      prompt={pickResult?.sharePrompt ?? submittedLibraryPrompt}
+      filters={pickResult?.briefFilters ?? activeFilterChips.map(chip => chip.label)}
+      includeTheatrical={pickResult?.briefIncludesTheatrical ?? includeTheatrical}
+      disabled={pickLoading}
+      onReset={pickResult?.primary ? handleStartFreshLibraryPick : undefined}
+      onEdit={() => {
+        setPickPrompt(pickResult?.sharePrompt ?? submittedLibraryPrompt);
+        setIsLibraryRequestEditing(true);
+        window.requestAnimationFrame(() => {
+          const input = document.getElementById("library-pick-prompt");
+          input?.focus({ preventScroll: true });
+          input?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      }}
+    />
+  );
 
   return (
     <div className="browse-page browse-library-page">
