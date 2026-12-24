@@ -1,4 +1,6 @@
 import ArtworkFallback from "./ArtworkFallback";
+import EditorialBackdrop, { getEditorialBackdrop } from "./EditorialBackdrop";
+import PickViewingOptions from "./PickViewingOptions";
 import PickCompanion from "./PickCompanion";
 import SharePick from "./SharePick";
 import MovieCopy from "./MovieCopy";
@@ -101,6 +103,8 @@ function PickResultPanel({
   }, [panelStatus, shouldShowInlineRecovery]);
   const availableRefineActions = Array.isArray(refineActions) ? refineActions.filter((action) => action?.id && action?.label) : [];
   const primaryAvailabilityStatus = getAvailabilityStatus(primaryMovie, providerMap[primaryMovie?.id]);
+  const primaryProviderEntry = providerMap[primaryMovie?.id];
+  const primaryBackdrop = showCompanion ? getEditorialBackdrop(primaryMovie?.backdrop_path) || getEditorialBackdrop(primaryProviderEntry?.backdrop_path) : "";
   const bestFitLabel = rationale?.fitLabel || "Best fit";
   useEffect(() => { if (primaryMovie?.id && !loading) trackProductEvent("pick_presented", { movie_id: Number(primaryMovie.id) }); }, [primaryMovie?.id, loading]);
 
@@ -136,7 +140,8 @@ function PickResultPanel({
               </div>
             </div>
           ) : null}
-          <article className="pick-primary-card pick-primary-card--hero" key={primaryMovie.id}>
+          <article className={`pick-primary-card pick-primary-card--hero${primaryBackdrop ? " pick-primary-card--editorial" : ""}`} key={primaryMovie.id}>
+            {primaryBackdrop && <EditorialBackdrop key={primaryBackdrop} path={primaryBackdrop} />}
             <Link to={getMoviePath(primaryMovie)} state={reelbotPickLinkState(primaryMovie)} className="pick-primary-poster-link">
               {primaryMovie.poster_path ? (
                 <img
@@ -207,6 +212,7 @@ function PickResultPanel({
                       </button>
                     ) : null}
                   </div>
+                  {showCompanion ? <PickViewingOptions movie={primaryMovie} availability={primaryProviderEntry?.watch_providers} /> : null}
                   {recoveryPlacement !== "refinement" || !showCompanion ? recoveryContent : null}
                   {refreshExhaustionMessage ? (
                     <p className="pick-refresh-hint">{refreshExhaustionMessage}</p>
@@ -240,7 +246,7 @@ function PickResultPanel({
                   ) : null}
                 </div>
               </div>
-              <ProviderBadgeRow badges={providerMap[primaryMovie.id]?.provider_badges} compact />
+              <ProviderBadgeRow badges={primaryProviderEntry?.provider_badges} compact />
               {showCompanion ? <div className="pick-movie-utilities">
                 <TasteActionBar movie={primaryMovie} compact showSaveIcon disabled={refreshDisabled} showSeenAction={false} showSkipAction={false} showVibeAction={false} />
                 {primaryActionLabel === "Watch trailer" && onPrimaryAction ? <button className="pick-share-trigger" type="button" onClick={onPrimaryAction}>Watch trailer</button> : null}

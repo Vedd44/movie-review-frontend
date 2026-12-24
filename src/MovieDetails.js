@@ -6,6 +6,7 @@ import MovieCopy from "./components/MovieCopy";
 import ReviewExcerpts from "./components/ReviewExcerpts";
 import { parseSharedPick } from "./sharedPick";
 import ArtworkFallback from "./components/ArtworkFallback";
+import EditorialBackdrop, { getEditorialBackdrop } from "./components/EditorialBackdrop";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
@@ -166,7 +167,8 @@ function MovieDetails() {
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
-    const numericRouteId = legacyMovieId || (/^\d+$/.test(movieSlug || "") ? movieSlug : "");
+    const snapshotId = canShowPublicSnapshot ? getInitialMoviePageSnapshot(location.pathname)?.movieId : null;
+    const numericRouteId = legacyMovieId || (/^\d+$/.test(movieSlug || "") ? movieSlug : snapshotId);
     const endpoint = numericRouteId
       ? `${API_BASE_URL}/movies/${numericRouteId}`
       : `${API_BASE_URL}/movies/resolve/${encodeURIComponent(movieSlug || "")}`;
@@ -186,6 +188,7 @@ function MovieDetails() {
     loadMovie()
       .then((response) => {
         if (cancelled) return;
+        if (snapshotId && response.data?.id !== snapshotId) throw new Error("Movie identity did not match this page");
         setMovie(response.data);
         const canonicalPath = getMoviePath(response.data);
         if (!shareId && location.pathname !== canonicalPath) {
@@ -362,7 +365,10 @@ function MovieDetails() {
         {fallback.description && <p>{fallback.description}</p>}
         {fallback.director && <p>Directed by {fallback.director}</p>}
         {fallback.cast.length > 0 && <p>Cast: {fallback.cast.join(", ")}</p>}
-        <p role="status">{loading ? "Loading full movie details…" : "Full details, including where to watch, are temporarily unavailable."}</p>
+        <p role="status">{loading ? "Loading full movie details…" : fallback.movieId ? "The rest of the movie details couldn’t load." : "Full details, including where to watch, are temporarily unavailable."}</p>
+        {fallback.movieId ? (
+          <p><a className="detail-text-action" href={`https://www.themoviedb.org/movie/${fallback.movieId}/watch?locale=US`} target="_blank" rel="noopener noreferrer">Check U.S. viewing options on TMDB <span aria-hidden="true">↗</span></a></p>
+        ) : null}
         {!loading && <button type="button" className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>}
       </section>
     );
@@ -372,6 +378,7 @@ function MovieDetails() {
   if (error) return <section className="container page-unavailable"><h1>Unable to load this movie</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => window.location.reload()}>Try again</button></section>;
   if (!movie) return <p className="error-message">No data available.</p>;
 
+  const editorialBackdrop = !sharedPick ? getEditorialBackdrop(movie.backdrop_path) : "";
   const reviewHighlights = movie.review_highlights || {};
   const showReviewSplit = !previewMode && (reviewHighlights.positive || reviewHighlights.negative);
 
@@ -388,7 +395,9 @@ function MovieDetails() {
         </nav>
 
 
-        <section className="detail-hero" style={movie.backdrop_path ? { backgroundImage: `linear-gradient(90deg, rgba(8, 11, 22, 0.92), rgba(8, 11, 22, 0.78)), url(https://image.tmdb.org/t/p/w1280${movie.backdrop_path})` } : undefined}>
+        <div className={editorialBackdrop ? "detail-editorial-stage has-backdrop" : "detail-editorial-stage"}>
+        {editorialBackdrop && <EditorialBackdrop key={editorialBackdrop} path={editorialBackdrop} />}
+        <section className="detail-hero" style={sharedPick && movie.backdrop_path ? { backgroundImage: `linear-gradient(90deg, rgba(8, 11, 22, 0.92), rgba(8, 11, 22, 0.78)), url(https://image.tmdb.org/t/p/w1280${movie.backdrop_path})` } : undefined}>
           <div className="detail-poster-column">{movie.poster_path ? <img src={`https://image.tmdb.org/t/p/w500${movie.poster_path}`} srcSet={`https://image.tmdb.org/t/p/w185${movie.poster_path} 185w, https://image.tmdb.org/t/p/w500${movie.poster_path} 500w`} sizes="(max-width: 599px) 100px, (max-width: 900px) 230px, 260px" alt={`${movie.title} poster`} className="detail-poster" width="500" height="750" fetchPriority="high" decoding="async" /> : <ArtworkFallback className="detail-poster no-poster" />}</div>
           <div className="detail-content-column">
             <div className="detail-identity">
@@ -418,7 +427,7 @@ function MovieDetails() {
             {sharedPick ? <section className="shared-pick-context" aria-label="Shared ReelBot pick">
               {sharedPick.brief ? <div className="shared-pick-request"><h2>The request</h2><blockquote>“{sharedPick.brief}”</blockquote></div> : null}
               <div className="shared-pick-reason"><h2>Why ReelBot chose it</h2><p><MovieCopy titles={[movie.title]}>{sharedPick.why}</MovieCopy></p></div>
-            </section> : <><div className="detail-description-block"><div className="detail-description-label">The story</div><p className="detail-description">{movieDescription.length > 240 && !showFullSynopsis ? `${movieDescription.slice(0, movieDescription.lastIndexOf(" ", 240))}…` : movieDescription}</p>{movieDescription.length > 240 ? <button type="button" className="rb-synopsis-toggle" onClick={() => setShowFullSynopsis((current) => !current)} aria-expanded={showFullSynopsis}>{showFullSynopsis ? "Show less" : "Read full synopsis"}</button> : null}</div></>}
+            </section> : null}
 
             <div className="detail-hero-actions detail-hero-actions--simplified" role="group" aria-label="Movie actions">
               <button type="button" className="detail-trailer-cta" onClick={() => { trackProductEvent("watch_options_clicked", {movie_id:Number(movie.id)}); jumpTo("where-to-watch"); }}>Where to Watch</button>
@@ -427,10 +436,10 @@ function MovieDetails() {
               {movie.trailer?.key ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={() => { setIsTrailerOpen(true); trackProductEvent("trailer_clicked", { movie_id: Number(movie.id) }); }}>Watch trailer <span className="detail-action-icon detail-action-icon--external" aria-hidden="true"></span></button> : null}
               {canTryAnother ? <button type="button" className="detail-text-action detail-text-action--hero" onClick={backToPick}>Try another</button> : null}
             </div>
+            {!sharedPick && <div className="detail-description-block"><div className="detail-description-label">The story</div><p className="detail-description">{movieDescription.length > 240 && !showFullSynopsis ? `${movieDescription.slice(0, movieDescription.lastIndexOf(" ", 240))}…` : movieDescription}</p>{movieDescription.length > 240 ? <button type="button" className="rb-synopsis-toggle" onClick={() => setShowFullSynopsis((current) => !current)} aria-expanded={showFullSynopsis}>{showFullSynopsis ? "Show less" : "Read full synopsis"}</button> : null}</div>}
           </div>
         </section>
-
-
+        </div>
 
         {sharedPick ? <div className="shared-pick-next"><p>Have a different night in mind?</p><Link to="/#pick-for-me">Find your own movie <span aria-hidden="true">→</span></Link><Link className="shared-pick-full-details" to={getMoviePath(movie)}>Full movie details</Link></div> : null}
         <section className="detail-info-card detail-reelbot-take">

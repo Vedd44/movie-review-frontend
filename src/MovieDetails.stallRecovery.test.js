@@ -5,6 +5,7 @@ import MovieDetails from "./MovieDetails";
 import { useAuth } from "./context/AuthContext";
 import useTasteProfile from "./hooks/useTasteProfile";
 import { fetchWatchmodeAvailability } from "./services/watchmodeService";
+import * as moviePageSnapshot from "./services/moviePageSnapshot";
 
 jest.mock("axios");
 jest.mock("./context/AuthContext", () => ({ useAuth: jest.fn(() => ({ user: null })) }));
@@ -111,7 +112,7 @@ test('timeout error offers explicit reload, and the same collection visit recove
 test('a catalog 429 shows only exact-movie facts, and an explicit retry restores full details', async () => {
   const oldFetch = global.fetch;
   const url = window.location.origin + '/movies/aliens-1986';
-  const facts = { '@type': 'Movie', url, name: 'Aliens', duration: 'PT137M', description: 'Cached overview.' };
+  const facts = { '@type': 'Movie', url, name: 'Aliens', duration: 'PT137M', description: 'Cached overview.', identifier: { '@type': 'PropertyValue', propertyID: 'TMDB', value: 679 } };
   global.fetch = jest.fn().mockResolvedValue({
     ok: true, headers: new Headers({ 'content-type': 'text/html' }),
     text: async () => '<script type="application/ld+json" data-reelbot-schema="0">' + JSON.stringify(facts) + '</script>',
@@ -121,11 +122,43 @@ test('a catalog 429 shows only exact-movie facts, and an explicit retry restores
     render(<MemoryRouter initialEntries={['/movies/aliens-1986']}><Routes><Route path='/movies/:movieSlug' element={<MovieDetails/>}/></Routes></MemoryRouter>);
     await screen.findByText('Cached overview.');
     expect(screen.getByRole('heading', { name: 'Aliens' })).toBeInTheDocument();
-    expect(screen.getByText(/including where to watch, are temporarily unavailable/i)).toBeInTheDocument();
+    expect(screen.getByText(/rest of the movie details couldn’t load/i)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Check U.S. viewing options on TMDB' })).toHaveAttribute('href', 'https://www.themoviedb.org/movie/679/watch?locale=US');
+    expect(fetchWatchmodeAvailability).not.toHaveBeenCalled();
     expect(global.fetch).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     await screen.findByText(movie.description, { exact: false });
     expect(screen.queryByText('Cached overview.')).not.toBeInTheDocument();
     expect(global.fetch).toHaveBeenCalledTimes(1);
   } finally { global.fetch = oldFetch; }
+});
+
+test('the initial public ID avoids title search, a mismatched response cannot replace the movie, and a genuine 404 wins', async()=>{
+  const snapshot=jest.spyOn(moviePageSnapshot,'getInitialMoviePageSnapshot').mockReturnValue({movieId:679,title:'Aliens',description:'Verified movie facts.',facts:['1986'],cast:[]});
+  const visit=()=>render(<MemoryRouter initialEntries={['/movies/aliens-1986']}><Routes><Route path='/movies/:movieSlug' element={<MovieDetails/>}/></Routes></MemoryRouter>);
+  try {
+    axios.get.mockResolvedValueOnce({data:{...movie,id:2,title:'Wrong movie'}});
+    const first=visit();
+    expect(await screen.findByText(/rest of the movie details couldn’t load/i)).toBeInTheDocument();
+    expect(screen.queryByRole('heading',{name:'Wrong movie'})).not.toBeInTheDocument();
+    expect(axios.get.mock.calls[0][0]).toMatch(/\/movies\/679$/);
+    expect(fetchWatchmodeAvailability).not.toHaveBeenCalled();
+    first.unmount();
+    axios.get.mockRejectedValueOnce({response:{status:404}});
+    visit();
+    expect(await screen.findByRole('heading',{name:'Movie not found'})).toBeInTheDocument();
+    expect(screen.queryByRole('link',{name:'Check U.S. viewing options on TMDB'})).not.toBeInTheDocument();
+  } finally {snapshot.mockRestore();}
+});
+
+test('the shared-pick URL still loads its original private snapshot instead of public metadata', async()=>{
+  const snapshot=jest.spyOn(moviePageSnapshot,'getInitialMoviePageSnapshot').mockReturnValue({movieId:999,title:'Unrelated',facts:[],cast:[]});
+  try {
+    axios.get.mockResolvedValueOnce({data:{v:1,id:679,title:'Aliens',why:'It fits your brief.'}});
+    render(<MemoryRouter initialEntries={['/p/abcdefghijkl']}><Routes><Route path='/p/:shareId' element={<MovieDetails/>}/></Routes></MemoryRouter>);
+    await screen.findByRole('heading',{name:'Aliens'});
+    expect(axios.get.mock.calls[0][0]).toMatch(/\/reelbot\/shares\/abcdefghijkl$/);
+    expect(axios.get.mock.calls[1][0]).toMatch(/\/movies\/679$/);
+    expect(screen.queryByRole('link',{name:'Check U.S. viewing options on TMDB'})).not.toBeInTheDocument();
+  } finally {snapshot.mockRestore();}
 });

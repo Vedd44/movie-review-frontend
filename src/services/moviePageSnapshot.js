@@ -14,7 +14,10 @@ export function readMoviePageSnapshot(doc, origin, path) {
       if (url.origin !== origin || normalize(url.pathname) !== normalize(path) || url.search || url.hash) continue;
       const [, hours, minutes] = clean(data.duration).match(/^PT(?:(\d+)H)?(?:(\d+)M)?$/) || [];
       const runtime = Number(hours || 0) * 60 + Number(minutes || 0);
+      const movieId = data.identifier?.["@type"] === "PropertyValue" && data.identifier?.propertyID === "TMDB" &&
+        Number.isSafeInteger(data.identifier.value) && data.identifier.value > 0 ? data.identifier.value : null;
       return {
+        ...(movieId ? { movieId } : {}),
         title: clean(data.name),
         description: clean(data.description),
         facts: [clean(data.datePublished).match(/^\d{4}/)?.[0], runtime ? `${runtime} min` : "", clean(data.contentRating), ...(Array.isArray(data.genre) ? data.genre.map(clean) : [])].filter(Boolean),

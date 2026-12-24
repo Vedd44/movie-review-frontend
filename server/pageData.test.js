@@ -157,3 +157,15 @@ test('homepage Christmas cache cannot outlive either boundary and static fallbac
   assert.doesNotMatch(jan.content, /Christmas movie night/);
   assert.equal(fallback.content, jan.content);
 });
+
+test('only exact canonical public Movie HTML emits the verified TMDB numeric identifier',async()=>{
+  const config={fetcher:async()=>response(movie)};
+  const data=await getPageData('/movies/interstellar-2014',new URLSearchParams(),config);
+  assert.deepEqual(data.schema.find(item=>item['@type']==='Movie').identifier,{'@type':'PropertyValue',propertyID:'TMDB',value:157336});
+  const redirected=await getPageData('/movies/157336',new URLSearchParams(),config);
+  assert.deepEqual(redirected,{redirect:'/movies/interstellar-2014'});
+  const params=new URLSearchParams({pick:JSON.stringify({v:1,id:157336,why:'Private fixture'})});
+  const shared=await getPageData('/movies/interstellar-2014',params,config);
+  assert.equal(shared.privatePage,true);
+  assert.equal(shared.schema,undefined);
+});

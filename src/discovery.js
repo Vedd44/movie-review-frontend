@@ -175,7 +175,13 @@ export const getMoviePath = (movieOrId, title) => {
 
 export const slugifyPersonName = (name) => slugifyMovieTitle(name || "person");
 
-export const getPersonPath = (person = {}) => `/people/${person?.canonical_slug || slugifyPersonName(person?.name)}`;
+export const getPersonPath = (person = {}) => {
+  const id = Number(person?.id);
+  const idPath = Number.isSafeInteger(id) && id > 0 ? `/person/${id}` : "";
+  return idPath && person?.canonical_path === idPath
+    ? idPath
+    : `/people/${person?.canonical_slug || slugifyPersonName(person?.name)}`;
+};
 
 export const getRecommendationMovieState = (movie = {}) => ({
   source: "reelbot_pick",

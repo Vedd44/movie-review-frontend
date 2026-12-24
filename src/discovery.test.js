@@ -21,3 +21,9 @@ test("ties recommendation navigation state to the intended movie", () => {
   expect(isActiveRecommendationMovieVisit(state, 238)).toBe(false);
   expect(isActiveRecommendationMovieVisit(null, 679)).toBe(false);
 });
+
+test("exact numeric people paths preserve credit identity without trusting unrelated paths", () => {
+  expect(getPersonPath({ id: 2710, name: "James Cameron", canonical_path: "/person/2710" })).toBe("/person/2710");
+  expect(getPersonPath({ id: 2710, name: "James Cameron", canonical_path: "/person/10205" })).toBe("/people/james-cameron");
+  expect(getPersonPath({ id: 2710, name: "James Cameron", canonical_path: "https://example.com/person/2710" })).toBe("/people/james-cameron");
+});

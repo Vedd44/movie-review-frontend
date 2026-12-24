@@ -44,3 +44,13 @@ test("reads a same-origin HTML response without following redirects; cancellatio
     global.fetch = original;
   }
 });
+
+test.each([339, "339", 0, -339, Number.MAX_SAFE_INTEGER + 1])("accepts only a positive integer TMDB identifier: %s", (value) => {
+  const movie = parse({ ...info, identifier: { "@type": "PropertyValue", propertyID: "TMDB", value } });
+  expect(movie.movieId).toBe(value === 339 ? 339 : undefined);
+});
+
+test("an unrelated ID scheme cannot produce a viewing-options destination", () => {
+  const movie = parse({ ...info, identifier: { "@type": "PropertyValue", propertyID: "Other", value: 339 } });
+  expect(movie.movieId).toBeUndefined();
+});
