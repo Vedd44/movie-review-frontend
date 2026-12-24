@@ -24,6 +24,6 @@ module.exports = async (req, res) => {
     res.setHeader('Content-Type','text/html; charset=utf-8');
     res.setHeader('Cache-Control','no-store');
     res.setHeader('Retry-After',error.retryAfter || '60');
-    return res.status(error.status === 429 ? 429 : 503).send(renderPage(shell,{path:pagePath,title:'Temporarily unavailable | ReelBot',heading:'Movie details are taking a moment',description:'Please try again shortly.',robots:'noindex,follow'}));
+    return res.status(error.status === 429 ? 429 : 503).send(renderPage(shell,{path:pagePath,title:'Temporarily unavailable | ReelBot',heading:/^\/(?:person|people)\//.test(pagePath) ? 'Filmography is taking a moment' : 'Movie details are taking a moment',description:'Please try again shortly.',robots:'noindex,follow'}));
   }
 };

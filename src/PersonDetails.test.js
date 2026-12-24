@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import axios from "axios";
-import PersonDetails from "./PersonDetails";
+import PersonDetails, { readDocumentPerson } from "./PersonDetails";
 
 jest.mock("axios");
 
@@ -17,6 +17,7 @@ const person = {
 const LocationProbe = () => <div data-testid="location">{useLocation().pathname}</div>;
 
 test("legacy person URLs canonicalize without breaking the filmography", async () => {
+  axios.get.mockClear();
   axios.get.mockResolvedValue({ data: person });
   render(
     <MemoryRouter initialEntries={["/person/2710"]}>
@@ -29,6 +30,7 @@ test("legacy person URLs canonicalize without breaking the filmography", async (
 
   expect(await screen.findByRole("heading", { name: "James Cameron" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/people/james-cameron"));
+  expect(axios.get).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("link", { name: "Open Aliens" })).toHaveAttribute("href", "/movies/aliens-1986");
 });
 
@@ -98,4 +100,24 @@ test('public person Share uses canonical production link and actor name', async 
   expect(screen.queryByRole('link', { name: /Radarr/ })).not.toBeInTheDocument();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Share Sigourney Weaver' })).toBeEnabled());
   delete navigator.share;
+});
+
+test("only accepts a valid public snapshot on its exact person route", () => {
+  const makeDoc = (path, payload) => ({getElementById: () => ({textContent: JSON.stringify({path, person:payload})})});
+  const doc = makeDoc("/people/james-cameron", person);
+  expect(readDocumentPerson("/people/james-cameron", doc)).toEqual(person);
+  expect(readDocumentPerson("/people/thomas-kail", doc)).toBeNull();
+  expect(readDocumentPerson("/person/2710", doc)).toBeNull();
+  expect(readDocumentPerson("/people/james-cameron", makeDoc("/people/james-cameron", {...person, canonical_slug:"thomas-kail"}))).toBeNull();
+});
+
+test("retry on a throttled person page requests just the filmography", async () => {
+  axios.get.mockReset().mockRejectedValueOnce({response:{status:429}}).mockResolvedValueOnce({data:person});
+  const log = jest.spyOn(console, "error").mockImplementation(() => {});
+  try {
+    render(<MemoryRouter initialEntries={["/people/james-cameron"]}><Routes><Route path="/people/:personSlug" element={<PersonDetails/>}/></Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("heading", { name: person.name })).toBeInTheDocument();
+    expect(axios.get).toHaveBeenCalledTimes(2);
+  } finally { log.mockRestore(); }
 });

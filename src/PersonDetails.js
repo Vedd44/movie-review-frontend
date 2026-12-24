@@ -2,7 +2,7 @@ import DetailShare from "./components/DetailShare";
 import { personTitle } from "./seoTitles";
 import personDescription from './personDescription';
 import ArtworkFallback from "./components/ArtworkFallback";
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import "./App.css";
@@ -46,23 +46,49 @@ const sortCredits = (credits = [], sortDirection = "newest") =>
     return sortDirection === "oldest" ? leftTime - rightTime : rightTime - leftTime;
   });
 
+export function readDocumentPerson(path, doc = document) {
+  if (!/^\/people\/[a-z0-9-]+$/.test(path)) return null;
+  try {
+    const { path: snapshotPath, person } = JSON.parse(doc.getElementById("reelbot-person-snapshot")?.textContent);
+    return snapshotPath === path && Number.isSafeInteger(person?.id) && person.id > 0
+      && typeof person.name === "string" && person.name.trim()
+      && getPersonPath(person) === path && Array.isArray(person.movie_credits) ? person : null;
+  } catch (_) {
+    return null;
+  }
+}
+const documentPersonPath = typeof window === "undefined" ? "" : window.location.pathname;
+const documentPerson = documentPersonPath ? readDocumentPerson(documentPersonPath) : null;
+
 function PersonDetails() {
   const { personId, personSlug } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const [person, setPerson] = useState(null);
+  const initialPerson = location.pathname === documentPersonPath ? documentPerson : null;
+  const [person, setPerson] = useState(initialPerson);
+  const canonicalized = useRef(null);
+  const [retry, setRetry] = useState(0);
   const [sortDirection, setSortDirection] = useState("popular");
   const [roleFilter, setRoleFilter] = useState("all");
   const [releaseFilter, setReleaseFilter] = useState("all");
   const [includeAppearances, setIncludeAppearances] = useState(false);
   const [bioExpanded, setBioExpanded] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialPerson);
   const [error, setError] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
     const controller = new AbortController();
 
+    const resolved = canonicalized.current?.path === location.pathname ? canonicalized.current.person : null;
+    canonicalized.current = null;
+    if (resolved || (retry === 0 && initialPerson)) {
+      setPerson(resolved || initialPerson);
+      setError(null);
+      setLoading(false);
+      setBioExpanded(false);
+      return undefined;
+    }
     setLoading(true);
     setError(null);
     setPerson(null);
@@ -73,12 +99,13 @@ function PersonDetails() {
       : `${API_BASE_URL}/people/resolve/${encodeURIComponent(personSlug)}`;
 
     axios
-      .get(endpoint, { signal: controller.signal })
+      .get(endpoint, { signal: controller.signal, timeout: 12000 })
       .then((response) => {
         if (!cancelled) {
           setPerson(response.data);
           const canonicalPath = getPersonPath(response.data);
           if (location.pathname !== canonicalPath) {
+            canonicalized.current = { path: canonicalPath, person: response.data };
             navigate(canonicalPath, { replace: true });
           }
         }
@@ -101,7 +128,7 @@ function PersonDetails() {
       cancelled = true;
       controller.abort();
     };
-  }, [location.pathname, navigate, personId, personSlug]);
+  }, [initialPerson, location.pathname, navigate, personId, personSlug, retry]);
 
   const roleOptions = useMemo(() => {
     const roles = new Set();
@@ -173,7 +200,7 @@ function PersonDetails() {
   }
 
   if (error === "not-found") return <NotFound title="Person not found" />;
-  if (error) return <section className="container page-unavailable"><h1>Unable to load this filmography</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => window.location.reload()}>Try again</button></section>;
+  if (error) return <section className="container page-unavailable"><h1>Unable to load this filmography</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => setRetry((value) => value + 1)}>Try again</button></section>;
 
   if (!person) {
     return <p className="error-message">No person data available.</p>;

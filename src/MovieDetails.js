@@ -199,7 +199,7 @@ function MovieDetails() {
         if (cancelled || controller.signal.aborted) return;
         const status = requestError.response?.status;
         if (status !== 404) console.error("Error fetching movie details:", requestError);
-        if (canShowPublicSnapshot && (status === 429 || status >= 500) && !getInitialMoviePageSnapshot(location.pathname)) {
+        if (canShowPublicSnapshot && (!status || status === 429 || status >= 500) && !getInitialMoviePageSnapshot(location.pathname)) {
           const data = await fetchMoviePageSnapshot(location.pathname, controller.signal);
           if (!cancelled && data) setPartial({ path: location.pathname, data });
         }
@@ -375,7 +375,7 @@ function MovieDetails() {
   }
   if (loading) return <div className="loading-message" role="status"><span className="status-glyph" aria-hidden="true"></span><span>Loading movie details...</span></div>;
   if (error === "not-found") return <NotFound title="Movie not found" />;
-  if (error) return <section className="container page-unavailable"><h1>Unable to load this movie</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => window.location.reload()}>Try again</button></section>;
+  if (error) return <section className="container page-unavailable"><h1>Unable to load this movie</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button></section>;
   if (!movie) return <p className="error-message">No data available.</p>;
 
   const editorialBackdrop = !sharedPick ? getEditorialBackdrop(movie.backdrop_path) : "";

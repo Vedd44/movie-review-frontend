@@ -169,3 +169,16 @@ test('only exact canonical public Movie HTML emits the verified TMDB numeric ide
   assert.equal(shared.privatePage,true);
   assert.equal(shared.schema,undefined);
 });
+
+test('person document carries only its public filmography and escapes JSON script delimiters', async () => {
+ const path='/people/thomas-kail';
+ const bio='Public $, $& and </script><span>bio</span>';
+ const profile={id:7,name:'Thomas Kail',biography:bio,canonical_slug:'thomas-kail',internal:'private',movie_credits:[{id:8,title:'Hamilton',canonical_slug:'hamilton-2020',roles:['Director'],private:'skip'}]};
+ const data=await getPageData(path,new URLSearchParams(),{fetcher:async()=>response(profile)});
+ const html=renderPage('<html><head></head><body><div id="root"></div></body></html>',data);
+ const json=JSON.parse(html.match(/id="reelbot-person-snapshot">([^<]*)<\/script>/)[1]);
+ assert.equal(json.path,path);
+ assert.equal(json.person.biography,bio);
+ assert.deepEqual(json.person.movie_credits[0].roles,['Director']);
+ assert.ok(!('private' in json.person.movie_credits[0]) && !('internal' in json.person));
+});

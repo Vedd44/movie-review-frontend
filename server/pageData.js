@@ -150,7 +150,16 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
     if (!person?.id || !person.canonical_slug) return missing(path);
     if (path !== personPath(person)) return {redirect:personPath(person)};
     const description = personDescription(person.name);
-    return {path,title:personTitle(person.name),heading:person.name,description,type:'profile',image:person.profile_path ? `https://image.tmdb.org/t/p/w500${person.profile_path}` : DEFAULT_IMAGE,content:`<p>${escapeHtml(person.known_for_department || '')}</p><p>${escapeHtml(person.biography || '')}</p><h2>Filmography</h2>`+movieLinks((person.movie_credits || []).map(m=>({...m,canonical_slug:m.canonical_slug || m.slug || `${String(m.title).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}${m.release_date ? '-'+m.release_date.slice(0,4) : ''}`}))),schema:[breadcrumbs([['Home','/'],[person.name,path]]),{'@context':'https://schema.org','@type':'Person',name:person.name,url:ORIGIN+path,description:person.biography || undefined,jobTitle:person.known_for_department || undefined}]};
+    // Both person views return the same public filmography. Send it with the
+    // document so hydration does not spend a second catalog request.
+    const personSnapshot = {
+      path,
+      person: Object.fromEntries(['id','name','canonical_slug','known_for_department','biography','profile_path'].map(key => [key, person[key]])),
+    };
+    personSnapshot.person.movie_credits = (person.movie_credits || []).map(credit =>
+      Object.fromEntries(['id','title','canonical_slug','slug','release_date','poster_path','roles','vote_count','vote_average','popularity','rating','genre_names','runtime','certification'].map(key => [key,credit[key]])));
+
+    return {path,personSnapshot,title:personTitle(person.name),heading:person.name,description,type:'profile',image:person.profile_path ? `https://image.tmdb.org/t/p/w500${person.profile_path}` : DEFAULT_IMAGE,content:`<p>${escapeHtml(person.known_for_department || '')}</p><p>${escapeHtml(person.biography || '')}</p><h2>Filmography</h2>`+movieLinks((person.movie_credits || []).map(m=>({...m,canonical_slug:m.canonical_slug || m.slug || `${String(m.title).toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'')}${m.release_date ? '-'+m.release_date.slice(0,4) : ''}`}))),schema:[breadcrumbs([['Home','/'],[person.name,path]]),{'@context':'https://schema.org','@type':'Person',name:person.name,url:ORIGIN+path,description:person.biography || undefined,jobTitle:person.known_for_department || undefined}]};
   }
   return missing(path);
 }
@@ -164,9 +173,10 @@ function renderPage(shell, data) {
     `<link rel="canonical" href="${escapeHtml(canonical)}">`,
     ...Object.entries({'og:site_name':'ReelBot','og:type':data.type || 'website','og:title':data.title,'og:description':data.description,'og:url':canonical,'og:image':image,'og:image:alt':data.heading}).map(([k,v])=>`<meta property="${k}" content="${escapeHtml(v)}">`),
     ...Object.entries({'twitter:card':'summary_large_image','twitter:title':data.title,'twitter:description':data.description,'twitter:image':image}).map(([k,v])=>`<meta name="${k}" content="${escapeHtml(v)}">`),
+    ...(data.personSnapshot ? [`<script type="application/json" id="reelbot-person-snapshot">${JSON.stringify(data.personSnapshot).replace(/</g,'\\u003c')}</script>`] : []),
     ...(data.schema || []).map((schema,i)=>`<script type="application/ld+json" data-reelbot-schema="${i}">${JSON.stringify(schema).replace(/</g,'\\u003c')}</script>`),
   ].join('');
   const content = `<main class="server-page"><nav aria-label="Primary">${link('/','ReelBot')}${link('/browse','Browse')}${link('/collections','Collections')}</nav><h1>${escapeHtml(data.heading)}</h1><p>${escapeHtml(data.description)}</p>${data.content || ''}<footer>${link('/privacy','Privacy Policy')} ${link('/terms','Terms of Service')}</footer></main>`;
-  return shell.replace(/<title>[\s\S]*?<\/title>/i,'').replace(/<meta\s[^>]*(?:name="(?:description|robots|twitter:[^"]*)"|property="og:[^"]*")[^>]*>/gi,'').replace(/<link\s[^>]*rel="canonical"[^>]*>/gi,'').replace('</head>',tags+'</head>').replace(/<div id="root">[\s\S]*<\/div>\s*<\/body>/,`<div id="root">${content}</div></body>`);
+  return shell.replace(/<title>[\s\S]*?<\/title>/i,'').replace(/<meta\s[^>]*(?:name="(?:description|robots|twitter:[^"]*)"|property="og:[^"]*")[^>]*>/gi,'').replace(/<link\s[^>]*rel="canonical"[^>]*>/gi,'').replace('</head>',()=>tags+'</head>').replace(/<div id="root">[\s\S]*<\/div>\s*<\/body>/,()=>`<div id="root">${content}</div></body>`);
 }
 module.exports = {getPageData,renderPage,escapeHtml,moviePath};
