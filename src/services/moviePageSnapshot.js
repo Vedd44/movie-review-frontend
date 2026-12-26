@@ -1,6 +1,6 @@
 // The public page already includes movie facts for this exact URL. Use only
 // those facts, never another title or an inferred watch offer.
-const moviePath = /^\/movies\/[a-zA-Z0-9%-]+\/?$/;
+const moviePath = /^\/movies\/(?:[1-9]\d*\/)?[a-zA-Z0-9%-]+\/?$/;
 const normalize = (path) => path.replace(/\/$/, "");
 const clean = (value) => typeof value === "string" ? value.trim() : "";
 
@@ -16,6 +16,8 @@ export function readMoviePageSnapshot(doc, origin, path) {
       const runtime = Number(hours || 0) * 60 + Number(minutes || 0);
       const movieId = data.identifier?.["@type"] === "PropertyValue" && data.identifier?.propertyID === "TMDB" &&
         Number.isSafeInteger(data.identifier.value) && data.identifier.value > 0 ? data.identifier.value : null;
+      const routeId = normalize(path).match(/^\/movies\/([1-9]\d*)(?:\/|$)/)?.[1];
+      if (routeId && Number(routeId) !== movieId) continue;
       return {
         ...(movieId ? { movieId } : {}),
         title: clean(data.name),

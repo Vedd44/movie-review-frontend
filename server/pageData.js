@@ -9,7 +9,14 @@ const { parseSharedPick } = require('../src/sharedPick');
 const ORIGIN = 'https://reelbot.movie';
 const API = 'https://movie-review-backend-zevb.onrender.com';
 const DEFAULT_IMAGE = `${ORIGIN}/brand/reelbot-social.png`;
-const moviePath = (movie) => `/movies/${movie.canonical_slug || movie.slug || ''}`;
+const moviePath = (movie) => {
+  const slug = movie.canonical_slug || movie.slug || '';
+  // Keep exact identity for TBA titles that cannot safely resolve by name.
+  const year = Number(movie.release_year || String(movie.release_date || '').slice(0,4));
+  const dated = Number.isInteger(year) && year >= 1000 && year <= 9999;
+  return !dated && /^[a-z0-9][a-z0-9-]*$/.test(slug) && Number.isSafeInteger(movie.id) && movie.id > 0
+    ? `/movies/${movie.id}/${slug}` : `/movies/${slug}`;
+};
 const personPath = (person) => person.canonical_path || `/people/${person.canonical_slug}`;
 const escapeHtml = (value = '') => String(value).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const link = (href, label) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
@@ -54,7 +61,7 @@ const STATIC = {
   '/reset-password': ['Reset Password | ReelBot','Reset your password','Reset your ReelBot password.'],
   '/search': ['Search | ReelBot','Search movies','Search movies by title, actor, franchise or director.'],
 };
-async function getPageData(rawPath, params = new URLSearchParams(), {collections=[], movies={}, loadCollections=()=>collections, loadCollectionMovies=()=>movies, fetcher=fetch, now=Date.now(), featuredMode="seasonal"} = {}) {
+async function getPageData(rawPath, params = new URLSearchParams(), {collections=[], movies={}, loadCollections=()=>collections, loadCollectionMovies=()=>movies, loadMovieId=(slug)=>movies[slug]?.id, fetcher=fetch, now=Date.now(), featuredMode="seasonal"} = {}) {
   let path;
   try { path = decodeURIComponent(rawPath); } catch { return missing('/404'); }
   if (!path.startsWith('/') || path.startsWith('//') || /[<>\x00-\x1f?#]/.test(path)) return missing('/404');
@@ -127,9 +134,10 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
   const numericMovie = path.match(/^\/(?:movie|movies)\/(\d+)(?:\/[^/]+)?$/);
   const movieMatch = path.match(/^\/movies\/([^/]+)$/);
   if (numericMovie || movieMatch) {
-    const knownId = numericMovie?.[1] || movies[movieMatch?.[1]]?.id;
+    const knownId = numericMovie?.[1] || loadMovieId(movieMatch[1]);
     const m = await apiJson(knownId ? `/movies/${knownId}?view=metadata` : `/movies/resolve/${encodeURIComponent(movieMatch[1])}?view=metadata`,fetcher);
     if (!m?.id || !m.canonical_slug) return missing(path);
+    if (knownId && Number(knownId) !== m.id) throw new Error('Movie identity could not be verified');
     const canonicalPath = moviePath(m);
     if (path !== canonicalPath) return {redirect:canonicalPath};
     const shared = parseSharedPick(params.toString(), m.id);

@@ -54,3 +54,13 @@ test("an unrelated ID scheme cannot produce a viewing-options destination", () =
   const movie = parse({ ...info, identifier: { "@type": "PropertyValue", propertyID: "Other", value: 339 } });
   expect(movie.movieId).toBeUndefined();
 });
+
+test("undated numeric metadata requires the exact verified ID as well as the route", () => {
+  const numericPath="/movies/1772811/seeker";
+  const data={...info,name:"Seeker",url:origin+numericPath,datePublished:"",
+    identifier:{"@type":"PropertyValue",propertyID:"TMDB",value:1772811}};
+  const read=(item)=>readMoviePageSnapshot(new DOMParser().parseFromString(markup(item),"text/html"),origin,numericPath);
+  expect(read(data)).toMatchObject({title:"Seeker",movieId:1772811});
+  expect(read({...data,identifier:{...data.identifier,value:42}})).toBeNull();
+  expect(read({...data,identifier:undefined})).toBeNull();
+});

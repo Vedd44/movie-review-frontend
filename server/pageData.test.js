@@ -182,3 +182,18 @@ test('person document carries only its public filmography and escapes JSON scrip
  assert.deepEqual(json.person.movie_credits[0].roles,['Director']);
  assert.ok(!('private' in json.person.movie_credits[0]) && !('internal' in json.person));
 });
+
+test('an undated film keeps its exact numeric URL and rejects wrong identity',async()=>{
+  const film={id:1772811,title:'Seeker',canonical_slug:'seeker',release_date:'',release_year:null};
+  const paths=[];
+  const config={fetcher:async endpoint=>{paths.push(new URL(endpoint).pathname);return response(film);}};
+  const page=await getPageData('/movies/1772811/seeker',new URLSearchParams(),config);
+  assert.equal(page.path,'/movies/1772811/seeker');
+  assert.equal(page.redirect,undefined);
+  assert.equal(page.schema.find(s=>s['@type']==='Movie').identifier.value,1772811);
+  assert.deepEqual(paths,['/movies/1772811']);
+  const alias=await getPageData('/movie/1772811',new URLSearchParams(),config);
+  assert.equal(alias.redirect,'/movies/1772811/seeker');
+  await assert.rejects(()=>getPageData('/movies/1772811/seeker',new URLSearchParams(),{fetcher:async()=>response({...film,id:42})}),/identity/);
+  assert.equal((await getPageData('/movies/1772811/seeker',new URLSearchParams(),{fetcher:async()=>response({},404)})).status,404);
+});

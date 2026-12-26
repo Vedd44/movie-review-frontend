@@ -116,9 +116,11 @@ function PersonDetails() {
     setPerson(null);
     setBioExpanded(false);
 
+    // The public profile view returns the same complete filmography as the
+    // SSR document, sharing its cached catalog record and admission lane.
     const endpoint = personId
-      ? `${API_BASE_URL}/person/${personId}`
-      : `${API_BASE_URL}/people/resolve/${encodeURIComponent(personSlug)}`;
+      ? `${API_BASE_URL}/person/${personId}?view=metadata`
+      : `${API_BASE_URL}/people/resolve/${encodeURIComponent(personSlug)}?view=metadata`;
 
     axios
       .get(endpoint, { signal: controller.signal, timeout: 12000 })

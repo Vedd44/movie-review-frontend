@@ -163,7 +163,11 @@ function MovieDetails() {
     // Replacing a legacy URL with its canonical URL is the same film visit.
     // Keep the loaded payload instead of starting a second catalog request.
     const handoff = canonicalHandoff.current;
-    if (handoff?.path === location.pathname && canShowPublicSnapshot && handoff.retry === retry) return;
+    if (handoff?.path === location.pathname && canShowPublicSnapshot && handoff.retry === retry) {
+      setError(null);
+      setLoading(false);
+      return;
+    }
     canonicalHandoff.current = null;
     let cancelled = false;
     const controller = new AbortController();
@@ -188,7 +192,7 @@ function MovieDetails() {
     loadMovie()
       .then((response) => {
         if (cancelled) return;
-        if (snapshotId && response.data?.id !== snapshotId) throw new Error("Movie identity did not match this page");
+        if (numericRouteId && response.data?.id !== Number(numericRouteId)) throw new Error("Movie identity did not match this page");
         setMovie(response.data);
         const canonicalPath = getMoviePath(response.data);
         if (!shareId && location.pathname !== canonicalPath) {

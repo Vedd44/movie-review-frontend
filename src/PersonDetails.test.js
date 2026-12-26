@@ -31,6 +31,7 @@ test("legacy person URLs canonicalize without breaking the filmography", async (
   expect(await screen.findByRole("heading", { name: "James Cameron" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/people/james-cameron"));
   expect(axios.get).toHaveBeenCalledTimes(1);
+  expect(axios.get.mock.calls[0][0]).toMatch(/\/person\/2710\?view=metadata$/);
   expect(screen.getByRole("link", { name: "Open Aliens" })).toHaveAttribute("href", "/movies/aliens-1986");
 });
 
@@ -156,6 +157,6 @@ test("numeric filmography rejects the wrong person and retries the same ID", asy
     fireEvent.click(button);
     expect(await screen.findByRole("heading",{name:person.name})).toBeInTheDocument();
     await waitFor(()=>expect(screen.getByTestId("location")).toHaveTextContent("/people/james-cameron"));
-    expect(axios.get.mock.calls.map(([url])=>url)).toEqual([expect.stringMatching(/\/person\/2710$/),expect.stringMatching(/\/person\/2710$/)]);
+    expect(axios.get.mock.calls.map(([url])=>url)).toEqual([expect.stringMatching(/\/person\/2710\?view=metadata$/),expect.stringMatching(/\/person\/2710\?view=metadata$/)]);
   } finally { log.mockRestore(); }
 });

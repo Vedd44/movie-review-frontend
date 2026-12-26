@@ -11,6 +11,10 @@ fs.mkdirSync(out,{recursive:true});
 fs.copyFileSync(path.join(__dirname,'../build/index.html'),path.join(out,'shell.html'));
 fs.writeFileSync(path.join(out,'collections.json'),JSON.stringify(collections));
 fs.writeFileSync(path.join(out,'movies.json'),JSON.stringify(movies));
+const movieIds = Object.fromEntries(Object.entries(movies)
+  .filter(([, movie]) => Number.isSafeInteger(movie?.id) && movie.id > 0)
+  .map(([slug, movie]) => [slug, movie.id]));
+fs.writeFileSync(path.join(out,'movie-ids.json'),JSON.stringify(movieIds));
 const paths = new Set(['/privacy','/terms','/collections',...collections.map(c=>'/collections/'+c.slug),...Object.values(movies).filter(m=>m.canonical_slug).map(m=>'/movies/'+m.canonical_slug)]);
 for (const movie of Object.values(movies)) for (const person of [movie.director_credit,...(movie.top_cast_credits || [])]) if(person?.canonical_slug) paths.add('/people/'+person.canonical_slug);
 // Vercel serves the root index before fallback rewrites. Publish the homepage

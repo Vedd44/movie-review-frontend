@@ -21,6 +21,10 @@ module.exports = async (req, res) => {
     const data = await getPageData(pagePath,params,{
       loadCollections: () => generatedAsset('collections.json', JSON.parse),
       loadCollectionMovies: () => generatedAsset('movies.json', JSON.parse),
+      loadMovieId: (slug) => {
+        const ids = generatedAsset('movie-ids.json', JSON.parse);
+        return Object.hasOwn(ids, slug) ? ids[slug] : undefined;
+      },
       fetcher,
     });
     if (data.redirect) { res.setHeader('Location',data.redirect); res.setHeader('Cache-Control',usedStale ? 'no-store' : 'public, max-age=300'); return res.status(308).end(); }
