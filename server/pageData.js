@@ -13,7 +13,10 @@ const moviePath = (movie) => {
   const slug = movie.canonical_slug || movie.slug || '';
   // Keep exact identity for TBA titles that cannot safely resolve by name.
   const year = Number(movie.release_year || String(movie.release_date || '').slice(0,4));
-  const dated = Number.isInteger(year) && year >= 1000 && year <= 9999;
+  const dated = (Number.isInteger(year) && year >= 1000 && year <= 9999)
+    // Older callers supplied only a canonical slug. Do not infer a date from
+    // the title when upstream explicitly supplied an empty/TBA date instead.
+    || (movie.release_date === undefined && movie.release_year === undefined && /-\d{4}$/.test(slug));
   return !dated && /^[a-z0-9][a-z0-9-]*$/.test(slug) && Number.isSafeInteger(movie.id) && movie.id > 0
     ? `/movies/${movie.id}/${slug}` : `/movies/${slug}`;
 };
