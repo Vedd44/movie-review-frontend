@@ -1,4 +1,4 @@
-import { getMoviePath, getPersonPath, getRecommendationMovieState, isActiveRecommendationMovieVisit, hasUsefulAskContext } from "./discovery";
+import { formatMovieDate, getMoviePath, getPersonPath, getRecommendationMovieState, isActiveRecommendationMovieVisit, hasUsefulAskContext } from "./discovery";
 
 test("contextual help waits for loaded movie or a nonempty film selection", () => {
   expect(hasUsefulAskContext(null)).toBe(false);
@@ -31,5 +31,7 @@ test("exact numeric people paths preserve credit identity without trusting unrel
 
 test("preserves January 1 calendar years and undated numeric routes", () => {
   expect(getMoviePath({ id: 1, title: "January Test", release_date: "2026-01-01" })).toBe("/movies/january-test-2026");
+  expect(formatMovieDate("2026-01-01")).toBe("Jan 1, 2026");
+  expect(formatMovieDate("bad", "TBA")).toBe("TBA");
   expect(getMoviePath({ id: 1, title: "Undated Film" })).toMatch(/\/1(?:\/|$)/);
 });

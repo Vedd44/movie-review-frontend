@@ -1118,8 +1118,9 @@ function Home({ routeView = "popular", isFeedRoute = false }) {
       setMovies(cachedMovies);
       setTotalPages(Number(cachedSnapshot?.payload?.total_pages || 1));
       setLoading(false);
-      setIsFeedRefreshing(true);
+      setIsFeedRefreshing(cachedSnapshot.isStale !== false);
       setError(null);
+      if (cachedSnapshot.isStale === false) return undefined;
     } else {
       setLoading(true);
       setIsFeedRefreshing(false);

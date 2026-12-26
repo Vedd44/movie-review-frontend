@@ -7,7 +7,17 @@ const movie = {id:157336, title:'Interstellar', canonical_slug:'interstellar-201
 test('stale metadata shortens public HTML caching without weakening private and error semantics', async t => {
     const read = fs.readFileSync, originalFetch = global.fetch;
     t.after(() => { fs.readFileSync = read; global.fetch = originalFetch; });
-    fs.readFileSync = (file, ...args) => { const name = String(file); if (name.endsWith('/shell.html')) return '<html><head></head><body><div id="root"></div></body></html>'; if (name.endsWith('/collections.json') || name.endsWith('/movies.json')) return '[]'; return read.call(fs, file, ...args); };
+    const reads = [];
+    fs.readFileSync = (file, ...args) => {
+        const name = String(file);
+        if (name.endsWith('/shell.html')) { reads.push('shell'); return '<html><head></head><body><div id="root"></div></body></html>'; }
+        if (name.endsWith('/collections.json')) {
+            reads.push('collections');
+            return JSON.stringify([{slug:'fixture-list',title:'Fixture List',description:'A fixture collection.',movies:['interstellar-2014']}]);
+        }
+        if (name.endsWith('/movies.json')) { reads.push('movies'); return JSON.stringify({'interstellar-2014':movie}); }
+        return read.call(fs, file, ...args);
+    };
     const invoke = async (route, cache, status = 200, query = '') => { global.fetch = async () => new Response(JSON.stringify(movie), {status, headers:{'x-reelbot-catalog-cache':cache, 'retry-after':'1'}}); const res = {headers:{}, setHeader(k,v){this.headers[k.toLowerCase()]=v;}, status(n){this.statusCode=n;return this;}, send(b){this.body=b;return this;}, end(){return this;}}; await handler({url:route+query, query:{path:route}}, res); return res; };
     const fresh = await invoke('/movies/interstellar-2014', 'HIT');
     assert.equal(fresh.statusCode, 200);
@@ -26,4 +36,14 @@ test('stale metadata shortens public HTML caching without weakening private and 
     const failed = await invoke('/movies/interstellar-2014', 'STALE', 503);
     assert.equal(failed.statusCode, 503);
     assert.equal(failed.headers['cache-control'], 'no-store');
+    assert.deepEqual(reads, ['shell'], 'movie and private pages never open either collection asset');
+    const library = await invoke('/collections', 'HIT');
+    assert.match(library.body, /Fixture List/);
+    await invoke('/collections/not-found', 'HIT');
+    assert.deepEqual(reads, ['shell','collections'], 'only a known collection detail needs film data');
+    const collection = await invoke('/collections/fixture-list', 'HIT');
+    assert.match(collection.body, /Interstellar/);
+    await invoke('/collections/fixture-list', 'HIT');
+    assert.deepEqual(reads, ['shell','collections','movies'], 'warm requests reuse the immutable asset');
+
 });

@@ -54,7 +54,7 @@ const STATIC = {
   '/reset-password': ['Reset Password | ReelBot','Reset your password','Reset your ReelBot password.'],
   '/search': ['Search | ReelBot','Search movies','Search movies by title, actor, franchise or director.'],
 };
-async function getPageData(rawPath, params = new URLSearchParams(), {collections=[], movies={}, fetcher=fetch, now=Date.now(), featuredMode="seasonal"} = {}) {
+async function getPageData(rawPath, params = new URLSearchParams(), {collections=[], movies={}, loadCollections=()=>collections, loadCollectionMovies=()=>movies, fetcher=fetch, now=Date.now(), featuredMode="seasonal"} = {}) {
   let path;
   try { path = decodeURIComponent(rawPath); } catch { return missing('/404'); }
   if (!path.startsWith('/') || path.startsWith('//') || /[<>\x00-\x1f?#]/.test(path)) return missing('/404');
@@ -91,7 +91,7 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
       data.content = movieLinks(feed.slice(0,20));
       if (isFeed && page < (payload?.total_pages || 1)) data.content += link(`${path}?page=${page+1}`,'Next page');
       if (path === '/') {
-        const featured = getFeaturedCollections(collections, now, featuredMode);
+        const featured = getFeaturedCollections(loadCollections(), now, featuredMode);
         data.content += `<h2>${escapeHtml(featured.heading)}</h2><p>${escapeHtml(featured.description)}</p><ul>` + featured.collections.map(c=>`<li>${link('/collections/'+c.slug,c.title)}${featured.notes[c.slug] ? `<p>${escapeHtml(featured.notes[c.slug])}</p>` : ''}</li>`).join('')+'</ul>' + link('/collections', 'View all collections');
         // Never let a cached homepage carry this campaign past its boundary.
         const boundary = getNextFeaturedBoundary(now);
@@ -114,13 +114,14 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
   if (path === '/collections') {
     const untilBoundary = Math.max(0, Math.floor((getNextCollectionBoundary(now) - Number(now)) / 1000));
     const cacheMaxAgeSeconds = Math.min(3600, untilBoundary);
-    return {path,title:'Movie Collections by Mood, Genre & More | ReelBot',heading:'Find your next movie.',description:'Handpicked movie collections for every mood, genre, era, and kind of movie night.',content:'<p>Seasonal picks first, then recent additions and A–Z.</p><ul>'+sortCollections(collections, now).map(c=>`<li>${link('/collections/'+c.slug,c.title)}<p>${escapeHtml(c.description)}</p></li>`).join('')+'</ul>',cacheMaxAgeSeconds,cacheStaleSeconds:Math.min(86400, untilBoundary - cacheMaxAgeSeconds)};
+    return {path,title:'Movie Collections by Mood, Genre & More | ReelBot',heading:'Find your next movie.',description:'Handpicked movie collections for every mood, genre, era, and kind of movie night.',content:'<p>Seasonal picks first, then recent additions and A–Z.</p><ul>'+sortCollections(loadCollections(), now).map(c=>`<li>${link('/collections/'+c.slug,c.title)}<p>${escapeHtml(c.description)}</p></li>`).join('')+'</ul>',cacheMaxAgeSeconds,cacheStaleSeconds:Math.min(86400, untilBoundary - cacheMaxAgeSeconds)};
   }
   const collectionMatch = path.match(/^\/collections\/([^/]+)$/);
   if (collectionMatch) {
-    const c = collections.find(c=>c.slug===collectionMatch[1]);
+    const c = loadCollections().find(c=>c.slug===collectionMatch[1]);
     if (!c) return missing(path);
-    const entries = c.movies.filter(slug=>slug!==c.anchorMovie).map(slug=>movies[slug]).filter(Boolean);
+    const collectionMovies = loadCollectionMovies();
+    const entries = c.movies.filter(slug=>slug!==c.anchorMovie).map(slug=>collectionMovies[slug]).filter(Boolean);
     return {path,title:collectionTitle(c.title),heading:c.title,description:c.description,image:`${ORIGIN}${collectionSocialImagePath(c)}`,content:(c.contentNote ? `<p><strong>Content guidance:</strong> ${escapeHtml(c.contentNote)}</p>` : '') + `<ul>${entries.map(m=>`<li>${link(moviePath(m), m.title)}${m.release_date ? ` (${escapeHtml(m.release_date.slice(0,4))})` : ''}${collectionMovieNote(c,m) ? `<p>${escapeHtml(collectionMovieNote(c,m))}</p>` : ''}</li>`).join('')}</ul>`,schema:[breadcrumbs([['Home','/'],['Collections','/collections'],[c.title,path]]),collectionItemList(c,entries,ORIGIN)]};
   }
   const numericMovie = path.match(/^\/(?:movie|movies)\/(\d+)(?:\/[^/]+)?$/);
@@ -154,7 +155,7 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
     // document so hydration does not spend a second catalog request.
     const personSnapshot = {
       path,
-      person: Object.fromEntries(['id','name','canonical_slug','known_for_department','biography','profile_path'].map(key => [key, person[key]])),
+      person: Object.fromEntries(['id','name','canonical_slug','canonical_path','known_for_department','biography','profile_path'].map(key => [key, person[key]])),
     };
     personSnapshot.person.movie_credits = (person.movie_credits || []).map(credit =>
       Object.fromEntries(['id','title','canonical_slug','slug','release_date','poster_path','roles','vote_count','vote_average','popularity','rating','genre_names','runtime','certification'].map(key => [key,credit[key]])));

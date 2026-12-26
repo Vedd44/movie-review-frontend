@@ -2,7 +2,7 @@ import DetailShare from "./components/DetailShare";
 import { personTitle } from "./seoTitles";
 import personDescription from './personDescription';
 import ArtworkFallback from "./components/ArtworkFallback";
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import "./App.css";
@@ -46,13 +46,18 @@ const sortCredits = (credits = [], sortDirection = "newest") =>
     return sortDirection === "oldest" ? leftTime - rightTime : rightTime - leftTime;
   });
 
+const isVerifiedPerson = (person, expectedId = null) => Number.isSafeInteger(person?.id) && person.id > 0
+  && (expectedId === null || expectedId === person.id)
+  && typeof person.name === "string" && Boolean(person.name.trim())
+  && Array.isArray(person.movie_credits)
+  && /^\/(?:person\/[1-9]\d*|people\/[a-z0-9-]+)$/.test(getPersonPath(person));
+
 export function readDocumentPerson(path, doc = document) {
-  if (!/^\/people\/[a-z0-9-]+$/.test(path)) return null;
+  if (!/^\/(?:person\/[1-9]\d*|people\/[a-z0-9-]+)$/.test(path)) return null;
+  const expectedId = path.startsWith("/person/") ? Number(path.slice("/person/".length)) : null;
   try {
     const { path: snapshotPath, person } = JSON.parse(doc.getElementById("reelbot-person-snapshot")?.textContent);
-    return snapshotPath === path && Number.isSafeInteger(person?.id) && person.id > 0
-      && typeof person.name === "string" && person.name.trim()
-      && getPersonPath(person) === path && Array.isArray(person.movie_credits) ? person : null;
+    return snapshotPath === path && isVerifiedPerson(person, expectedId) && getPersonPath(person) === path ? person : null;
   } catch (_) {
     return null;
   }
@@ -67,7 +72,9 @@ function PersonDetails() {
   const initialPerson = location.pathname === documentPersonPath ? documentPerson : null;
   const [person, setPerson] = useState(initialPerson);
   const canonicalized = useRef(null);
-  const [retry, setRetry] = useState(0);
+  const [retry, setRetry] = useState(null);
+  const retryCount = retry?.path === location.pathname ? retry.count : 0;
+  const filterOwner = useRef(initialPerson?.id ?? null);
   const [sortDirection, setSortDirection] = useState("popular");
   const [roleFilter, setRoleFilter] = useState("all");
   const [releaseFilter, setReleaseFilter] = useState("all");
@@ -75,6 +82,21 @@ function PersonDetails() {
   const [bioExpanded, setBioExpanded] = useState(false);
   const [loading, setLoading] = useState(!initialPerson);
   const [error, setError] = useState(null);
+  const commitPerson = useCallback((nextPerson) => {
+    if (filterOwner.current !== nextPerson.id) {
+      filterOwner.current = nextPerson.id;
+      setSortDirection("popular");
+      setRoleFilter("all");
+      setReleaseFilter("all");
+      setIncludeAppearances(false);
+      setBioExpanded(false);
+    }
+    setPerson(nextPerson);
+  }, []);
+
+  useEffect(() => {
+    setRetry(current => current && current.path !== location.pathname ? null : current);
+  }, [location.pathname]);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,8 +104,8 @@ function PersonDetails() {
 
     const resolved = canonicalized.current?.path === location.pathname ? canonicalized.current.person : null;
     canonicalized.current = null;
-    if (resolved || (retry === 0 && initialPerson)) {
-      setPerson(resolved || initialPerson);
+    if (resolved || (retryCount === 0 && initialPerson)) {
+      commitPerson(resolved || initialPerson);
       setError(null);
       setLoading(false);
       setBioExpanded(false);
@@ -102,7 +124,10 @@ function PersonDetails() {
       .get(endpoint, { signal: controller.signal, timeout: 12000 })
       .then((response) => {
         if (!cancelled) {
-          setPerson(response.data);
+          if (!isVerifiedPerson(response.data, personId ? Number(personId) : null)) {
+            throw new Error("Filmography identity could not be verified");
+          }
+          commitPerson(response.data);
           const canonicalPath = getPersonPath(response.data);
           if (location.pathname !== canonicalPath) {
             canonicalized.current = { path: canonicalPath, person: response.data };
@@ -128,7 +153,7 @@ function PersonDetails() {
       cancelled = true;
       controller.abort();
     };
-  }, [initialPerson, location.pathname, navigate, personId, personSlug, retry]);
+  }, [commitPerson, initialPerson, location.pathname, navigate, personId, personSlug, retryCount]);
 
   const roleOptions = useMemo(() => {
     const roles = new Set();
@@ -200,7 +225,7 @@ function PersonDetails() {
   }
 
   if (error === "not-found") return <NotFound title="Person not found" />;
-  if (error) return <section className="container page-unavailable"><h1>Unable to load this filmography</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => setRetry((value) => value + 1)}>Try again</button></section>;
+  if (error) return <section className="container page-unavailable"><h1>Unable to load this filmography</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => setRetry({ path: location.pathname, count: retryCount + 1 })}>Try again</button></section>;
 
   if (!person) {
     return <p className="error-message">No person data available.</p>;

@@ -199,14 +199,18 @@ export const isActiveRecommendationMovieVisit = (locationState, movieId) => Bool
   && Number(locationState?.recommendationVisit?.movieId) === Number(movieId)
 );
 
-export const formatMovieDate = (releaseDate) =>
-  releaseDate
-    ? new Date(releaseDate).toLocaleDateString("en-US", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-      })
-    : "Release date unavailable";
+export const formatMovieDate = (releaseDate, fallback = "Release date unavailable") => {
+  if (!releaseDate) return fallback;
+  const date = new Date(releaseDate);
+  if (Number.isNaN(date.getTime())) return fallback;
+  const isCalendarDate = typeof releaseDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate);
+  return date.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    ...(isCalendarDate ? { timeZone: "UTC" } : {}),
+  });
+};
 
 export const isContextualDetailPath = (pathname = "") => /^\/(?:movies|movie|people|person|collections)\/[^/]+/.test(pathname);
 export const hasUsefulAskContext = (context = {}) => {

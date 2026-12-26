@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
+import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import axios from "axios";
 import PersonDetails, { readDocumentPerson } from "./PersonDetails";
 
@@ -108,6 +108,10 @@ test("only accepts a valid public snapshot on its exact person route", () => {
   expect(readDocumentPerson("/people/james-cameron", doc)).toEqual(person);
   expect(readDocumentPerson("/people/thomas-kail", doc)).toBeNull();
   expect(readDocumentPerson("/person/2710", doc)).toBeNull();
+  const numeric = {...person, canonical_path:"/person/2710"};
+  expect(readDocumentPerson("/person/2710", makeDoc("/person/2710", numeric))).toEqual(numeric);
+  expect(readDocumentPerson("/person/2710", makeDoc("/person/2710", {...numeric,id:2711}))).toBeNull();
+  expect(readDocumentPerson("/person/2710", makeDoc("/person/2710", {...numeric,movie_credits:null}))).toBeNull();
   expect(readDocumentPerson("/people/james-cameron", makeDoc("/people/james-cameron", {...person, canonical_slug:"thomas-kail"}))).toBeNull();
 });
 
@@ -119,5 +123,39 @@ test("retry on a throttled person page requests just the filmography", async () 
     fireEvent.click(await screen.findByRole("button", { name: "Try again" }));
     expect(await screen.findByRole("heading", { name: person.name })).toBeInTheDocument();
     expect(axios.get).toHaveBeenCalledTimes(2);
+  } finally { log.mockRestore(); }
+});
+
+test("a different profile does not inherit a hidden role filter", async () => {
+  const first={...person,movie_credits:[...person.movie_credits,{id:680,title:"Screenplay",roles:["Writer"]}]};
+  const second={id:10205,name:"Sigourney Weaver",canonical_slug:"sigourney-weaver",movie_credits:[{id:348,title:"Alien",release_date:"1979-05-25",roles:["Actor: Ripley"]}]};
+  axios.get.mockReset().mockResolvedValueOnce({data:first}).mockResolvedValueOnce({data:second});
+  render(<MemoryRouter initialEntries={["/people/james-cameron"]}>
+    <Link to="/people/sigourney-weaver">Next profile</Link>
+    <Routes><Route path="/people/:personSlug" element={<PersonDetails/>}/></Routes>
+  </MemoryRouter>);
+  fireEvent.change(await screen.findByRole("combobox",{name:"Filter by role"}),{target:{value:"Director"}});
+  fireEvent.click(screen.getByRole("link",{name:"Next profile"}));
+  expect(await screen.findByRole("heading",{name:"Sigourney Weaver"})).toBeInTheDocument();
+  expect(screen.queryByRole("combobox",{name:"Filter by role"})).not.toBeInTheDocument();
+  expect(screen.getByRole("link",{name:"Open Alien"})).toBeInTheDocument();
+  expect(axios.get).toHaveBeenCalledTimes(2);
+});
+
+test("numeric filmography rejects the wrong person and retries the same ID", async () => {
+  axios.get.mockReset().mockResolvedValueOnce({data:{...person,id:999,name:"Wrong Person"}}).mockResolvedValueOnce({data:person});
+  const log=jest.spyOn(console,"error").mockImplementation(()=>{});
+  const page=<><PersonDetails/><LocationProbe/></>;
+  try {
+    render(<MemoryRouter initialEntries={["/person/2710"]}>
+      <Routes><Route path="/person/:personId" element={page}/><Route path="/people/:personSlug" element={page}/></Routes>
+    </MemoryRouter>);
+    const button=await screen.findByRole("button",{name:"Try again"});
+    expect(screen.getByTestId("location")).toHaveTextContent("/person/2710");
+    expect(screen.queryByRole("heading",{name:"Wrong Person"})).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(await screen.findByRole("heading",{name:person.name})).toBeInTheDocument();
+    await waitFor(()=>expect(screen.getByTestId("location")).toHaveTextContent("/people/james-cameron"));
+    expect(axios.get.mock.calls.map(([url])=>url)).toEqual([expect.stringMatching(/\/person\/2710$/),expect.stringMatching(/\/person\/2710$/)]);
   } finally { log.mockRestore(); }
 });

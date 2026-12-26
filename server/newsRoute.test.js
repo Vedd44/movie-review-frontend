@@ -12,5 +12,6 @@ test('home news follows the how-to section and preserves seasonal collections an
  assert.ok(home.includes('{!featured.isOctober ? featuredCollectionSection : null}'));
  assert.equal((home.match(/<MovieNewsHome \/>/g) || []).length, 1);
  assert.ok(home.indexOf('<MovieNewsHome />') > home.indexOf('Try it with your own request'));
- assert.ok(home.includes('[location.key, location.pathname, location.hash, scrollToPickResults, scrollToSection]'));
+ // The shipped return-to-pick handoff also depends on returningToPick.
+ assert.ok(home.includes('[location.key, location.pathname, location.hash, returningToPick, scrollToPickResults, scrollToSection]'));
 });

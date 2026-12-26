@@ -2,16 +2,25 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { getPageData, renderPage } = require('../server/pageData');
 const generated = path.join(process.cwd(), 'server/generated');
+// Generated assets are immutable for the lifetime of this deployment.
+const assetCache = new Map();
+function generatedAsset(name, parse = (text) => text) {
+  if (!assetCache.has(name)) {
+    assetCache.set(name, parse(fs.readFileSync(path.join(generated, name), 'utf8')));
+  }
+  return assetCache.get(name);
+}
+
 module.exports = async (req, res) => {
-  const shell = fs.readFileSync(path.join(generated,'shell.html'),'utf8');
+  const shell = generatedAsset('shell.html');
   const params = new URL(req.url,'https://reelbot.movie').searchParams;
   const pagePath = String(req.query.path || '/');
   let usedStale = false;
   const fetcher = async (...args) => { const response = await fetch(...args); if (response.ok && response.headers.get('x-reelbot-catalog-cache') === 'STALE') usedStale = true; return response; };
   try {
     const data = await getPageData(pagePath,params,{
-      collections: JSON.parse(fs.readFileSync(path.join(generated,'collections.json'),'utf8')),
-      movies: JSON.parse(fs.readFileSync(path.join(generated,'movies.json'),'utf8')),
+      loadCollections: () => generatedAsset('collections.json', JSON.parse),
+      loadCollectionMovies: () => generatedAsset('movies.json', JSON.parse),
       fetcher,
     });
     if (data.redirect) { res.setHeader('Location',data.redirect); res.setHeader('Cache-Control',usedStale ? 'no-store' : 'public, max-age=300'); return res.status(308).end(); }

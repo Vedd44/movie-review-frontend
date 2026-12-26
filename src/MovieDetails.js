@@ -17,7 +17,7 @@ import TasteActionBar from "./components/TasteActionBar";
 import WatchAvailability from "./components/WatchAvailability";
 import TrailerModal from "./components/TrailerModal";
 import useTasteProfile from "./hooks/useTasteProfile";
-import { API_BASE_URL, getMoviePath, getPersonPath, isActiveRecommendationMovieVisit } from "./discovery";
+import { API_BASE_URL, formatMovieDate, getMoviePath, getPersonPath, getReleaseYear, isActiveRecommendationMovieVisit } from "./discovery";
 import { buildReelbotTake } from "./detailDecision";
 import { buildBreadcrumbJsonLd, usePageMetadata } from "./seo";
 import { buildAbsoluteUrl } from "./siteConfig";
@@ -66,13 +66,6 @@ export const getTimeCommitment = (runtime) => {
   return "An epic-length watch.";
 };
 
-const formatReleaseDate = (value) => {
-  if (!value) return "TBA";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "TBA";
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-};
-
 const formatCurrency = (value) => {
   const amount = Number(value || 0);
   if (!amount) return "";
@@ -112,7 +105,7 @@ function PersonCard({ person, role, featured = false }) {
 function CastAndDetails({ movie }) {
   const facts = [
     movie.runtime ? { label: "Runtime", value: `${movie.runtime} min` } : null,
-    movie.release_date ? { label: "Release", value: formatReleaseDate(movie.release_date) } : null,
+    movie.release_date ? { label: "Release", value: formatMovieDate(movie.release_date, "TBA") } : null,
     movie.certification ? { label: "Rated", value: movie.certification } : null,
     formatCurrency(movie.revenue || movie.box_office) ? { label: "Box office", value: formatCurrency(movie.revenue || movie.box_office) } : null,
   ].filter(Boolean);
@@ -514,7 +507,7 @@ function MovieDetails() {
                 <Link key={similarMovie.id} to={getMoviePath(similarMovie)} className="similar-card">
                   {similarMovie.poster_path ? <img src={`https://image.tmdb.org/t/p/w300${similarMovie.poster_path}`} alt={`${similarMovie.title} poster`} className="similar-poster" width="300" height="450" loading="lazy" decoding="async" /> : <ArtworkFallback className="similar-poster similar-poster-placeholder" />}
                   <div className="similar-title">{similarMovie.title}</div>
-                  <div className="similar-year">{similarMovie.release_date ? new Date(similarMovie.release_date).getFullYear() : "TBA"}</div>
+                  <div className="similar-year">{getReleaseYear(similarMovie.release_date)}</div>
                 </Link>
               ))}
             </div>

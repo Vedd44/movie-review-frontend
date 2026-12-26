@@ -74,11 +74,14 @@ test("does not clear an invalid homepage prompt", async () => {
 });
 
 test('a feed route starts with its own heading and exposes crawlable pagination', async()=>{
-  axios.get.mockResolvedValue({data:{results:[{id:1,title:'Arrival',release_date:'2016-11-10'}],total_pages:3}});
-  render(<MemoryRouter initialEntries={['/trending']}><Home routeView="popular" isFeedRoute/></MemoryRouter>);
-  expect(await screen.findByRole('heading',{level:1,name:'Trending This Week'})).toBeInTheDocument();
-  expect(screen.queryByRole('heading',{name:'What should I watch?'})).not.toBeInTheDocument();
-  expect(await screen.findByRole('link',{name:'Next →'})).toHaveAttribute('href','/trending?page=2');
+  const cache = jest.spyOn(homeFeedService, 'getCachedFeedSnapshot').mockReturnValue(null);
+  try {
+    axios.get.mockResolvedValue({data:{results:[{id:1,title:'Arrival',release_date:'2016-11-10'}],total_pages:3}});
+    render(<MemoryRouter initialEntries={['/trending']}><Home routeView="popular" isFeedRoute/></MemoryRouter>);
+    expect(await screen.findByRole('heading',{level:1,name:'Trending This Week'})).toBeInTheDocument();
+    expect(screen.queryByRole('heading',{name:'What should I watch?'})).not.toBeInTheDocument();
+    expect(await screen.findByRole('link',{name:'Next →'})).toHaveAttribute('href','/trending?page=2');
+  } finally { cache.mockRestore(); }
 });
 
 test('keeps submitted request beside the pick and Edit restores it without another request',async()=>{
@@ -812,4 +815,24 @@ test('return then next preserves exclusions without consuming a fresh-pick attem
   expect(calls[3][1].excluded_ids).toEqual(expect.arrayContaining([1, 2, 3]));
   expect(calls[5][1].excluded_ids).toEqual(expect.arrayContaining([1, 2, 3, 4, 5]));
   expect(screen.queryByRole('button', { name: 'Get another pick' })).not.toBeInTheDocument();
+});
+
+test.each([false,true])("warm public feed renders immediately; revalidation only when stale (%s)", async (isStale) => {
+  const snapshot = jest.spyOn(homeFeedService, "getCachedFeedSnapshot").mockReturnValue({isStale,payload:{
+    results:[{id:55,title:"A Warm Feed Film",release_date:"2001-01-01"}],total_pages:1
+  }});
+  let release;
+  const request = jest.spyOn(homeFeedService, "requestFeed").mockImplementation(() => new Promise(resolve=>{release=resolve;}));
+  try {
+    render(<MemoryRouter><Home /></MemoryRouter>);
+    expect(await screen.findByRole("link",{name:"Open A Warm Feed Film",exact:true})).toBeInTheDocument();
+    expect(request).toHaveBeenCalledTimes(isStale ? 1 : 0);
+    if (isStale) {
+      await act(async()=>release({results:[{id:56,title:"A Refreshed Feed Film",release_date:"2001-01-01"}],total_pages:1}));
+      expect(await screen.findByRole("link",{name:"Open A Refreshed Feed Film",exact:true})).toBeInTheDocument();
+    }
+  } finally {
+    snapshot.mockRestore();
+    request.mockRestore();
+  }
 });
