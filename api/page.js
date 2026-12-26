@@ -36,7 +36,12 @@ module.exports = async (req, res) => {
   } catch (error) {
     res.setHeader('Content-Type','text/html; charset=utf-8');
     res.setHeader('Cache-Control','no-store');
-    res.setHeader('Retry-After',error.retryAfter || '60');
-    return res.status(error.status === 429 ? 429 : 503).send(renderPage(shell,{path:pagePath,title:'Temporarily unavailable | ReelBot',heading:/^\/(?:person|people)\//.test(pagePath) ? 'Filmography is taking a moment' : 'Movie details are taking a moment',description:'Please try again shortly.',robots:'noindex,follow'}));
+    const retryAfter = error.retryAfter || '60';
+    res.setHeader('Retry-After',retryAfter);
+    const retrySeconds = Number(retryAfter);
+    const personBackoff = error.status === 429 && /^\/(?:person\/[1-9]\d*|people\/[a-z0-9-]+)$/.test(pagePath)
+      && Number.isInteger(retrySeconds) && retrySeconds >= 0 && retrySeconds <= 86400
+      ? { path: pagePath, retrySeconds } : null;
+    return res.status(error.status === 429 ? 429 : 503).send(renderPage(shell,{path:pagePath,personBackoff,title:'Temporarily unavailable | ReelBot',heading:/^\/(?:person|people)\//.test(pagePath) ? 'Filmography is taking a moment' : 'Movie details are taking a moment',description:'Please try again shortly.',robots:'noindex,follow'}));
   }
 };

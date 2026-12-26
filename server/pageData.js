@@ -186,6 +186,7 @@ function renderPage(shell, data) {
     ...Object.entries({'og:site_name':'ReelBot','og:type':data.type || 'website','og:title':data.title,'og:description':data.description,'og:url':canonical,'og:image':image,'og:image:alt':data.heading}).map(([k,v])=>`<meta property="${k}" content="${escapeHtml(v)}">`),
     ...Object.entries({'twitter:card':'summary_large_image','twitter:title':data.title,'twitter:description':data.description,'twitter:image':image}).map(([k,v])=>`<meta name="${k}" content="${escapeHtml(v)}">`),
     ...(data.personSnapshot ? [`<script type="application/json" id="reelbot-person-snapshot">${JSON.stringify(data.personSnapshot).replace(/</g,'\\u003c')}</script>`] : []),
+    ...(data.personBackoff ? [`<script type="application/json" id="reelbot-person-backoff">${JSON.stringify(data.personBackoff).replace(/</g,'\\u003c')}</script>`] : []),
     ...(data.schema || []).map((schema,i)=>`<script type="application/ld+json" data-reelbot-schema="${i}">${JSON.stringify(schema).replace(/</g,'\\u003c')}</script>`),
   ].join('');
   const content = `<main class="server-page"><nav aria-label="Primary">${link('/','ReelBot')}${link('/browse','Browse')}${link('/collections','Collections')}</nav><h1>${escapeHtml(data.heading)}</h1><p>${escapeHtml(data.description)}</p>${data.content || ''}<footer>${link('/privacy','Privacy Policy')} ${link('/terms','Terms of Service')}</footer></main>`;

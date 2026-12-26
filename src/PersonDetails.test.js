@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { Link, MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import axios from "axios";
 import PersonDetails, { readDocumentPerson } from "./PersonDetails";
@@ -159,4 +159,52 @@ test("numeric filmography rejects the wrong person and retries the same ID", asy
     await waitFor(()=>expect(screen.getByTestId("location")).toHaveTextContent("/people/james-cameron"));
     expect(axios.get.mock.calls.map(([url])=>url)).toEqual([expect.stringMatching(/\/person\/2710\?view=metadata$/),expect.stringMatching(/\/person\/2710\?view=metadata$/)]);
   } finally { log.mockRestore(); }
+});
+
+
+test.each([1,60])("final SSR 429 waits %s seconds without remount retrying, then allows the exact route", async seconds => {
+  const marker = document.createElement("script");
+  marker.id = "reelbot-person-backoff";
+  marker.type = "application/json";
+  marker.textContent = JSON.stringify({path:"/people/james-cameron",retrySeconds:seconds});
+  document.head.append(marker);
+  jest.useFakeTimers();
+  axios.get.mockReset().mockResolvedValue({data:person});
+  try {
+    render(<MemoryRouter initialEntries={["/people/james-cameron"]}><Routes><Route path="/people/:personSlug" element={<PersonDetails/>}/></Routes></MemoryRouter>);
+    expect(axios.get).not.toHaveBeenCalled();
+    const retry = screen.getByRole("button", {name:"Try again"});
+    expect(retry).toBeDisabled();
+    act(() => jest.advanceTimersByTime(seconds * 1000 - 1));
+    expect(retry).toBeDisabled();
+    act(() => jest.advanceTimersByTime(1));
+    expect(retry).toBeEnabled();
+    expect(axios.get).not.toHaveBeenCalled();
+    fireEvent.click(retry);
+    expect(await screen.findByRole("heading",{name:person.name})).toBeInTheDocument();
+    expect(axios.get).toHaveBeenCalledTimes(1);
+    expect(axios.get.mock.calls[0][0]).toMatch(/\/people\/resolve\/james-cameron\?view=metadata$/);
+  } finally {
+    marker.remove();
+    jest.useRealTimers();
+  }
+});
+
+test("in-site navigation to a different profile is not blocked by the document backoff", async () => {
+  const marker = document.createElement("script");
+  marker.id = "reelbot-person-backoff";
+  marker.type = "application/json";
+  marker.textContent = JSON.stringify({path:"/people/james-cameron",retrySeconds:60});
+  document.head.append(marker);
+  axios.get.mockReset().mockResolvedValue({data:{...person,id:10205,name:"Sigourney Weaver",canonical_slug:"sigourney-weaver"}});
+  try {
+    render(<MemoryRouter initialEntries={["/people/james-cameron"]}>
+      <Link to="/people/sigourney-weaver">Next profile</Link>
+      <Routes><Route path="/people/:personSlug" element={<PersonDetails/>}/></Routes>
+    </MemoryRouter>);
+    expect(axios.get).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("link",{name:"Next profile"}));
+    expect(await screen.findByRole("heading",{name:"Sigourney Weaver"})).toBeInTheDocument();
+    expect(axios.get).toHaveBeenCalledTimes(1);
+  } finally { marker.remove(); }
 });

@@ -62,6 +62,20 @@ export function readDocumentPerson(path, doc = document) {
     return null;
   }
 }
+const backoffDeadlines = new WeakMap();
+function readDocumentPersonBackoff(path, doc = document) {
+  if (!/^\/(?:person\/[1-9]\d*|people\/[a-z0-9-]+)$/.test(path)) return null;
+  const marker = doc.getElementById("reelbot-person-backoff");
+  if (!marker) return null;
+  try {
+    const { path: markerPath, retrySeconds } = JSON.parse(marker.textContent);
+    if (markerPath !== path || !Number.isInteger(retrySeconds) || retrySeconds < 0 || retrySeconds > 86400) return null;
+    if (!backoffDeadlines.has(marker)) backoffDeadlines.set(marker, Date.now() + retrySeconds * 1000);
+    return { path, deadline: backoffDeadlines.get(marker) };
+  } catch (_) {
+    return null;
+  }
+}
 const documentPersonPath = typeof window === "undefined" ? "" : window.location.pathname;
 const documentPerson = documentPersonPath ? readDocumentPerson(documentPersonPath) : null;
 
@@ -74,6 +88,14 @@ function PersonDetails() {
   const canonicalized = useRef(null);
   const [retry, setRetry] = useState(null);
   const retryCount = retry?.path === location.pathname ? retry.count : 0;
+  const [documentBackoff] = useState(() => readDocumentPersonBackoff(location.pathname));
+  const fromThrottledDocument = documentBackoff?.path === location.pathname && retryCount === 0;
+  const [retryReady, setRetryReady] = useState(() => !documentBackoff || documentBackoff.deadline <= Date.now());
+  useEffect(() => {
+    if (!fromThrottledDocument || retryReady) return undefined;
+    const timer = setTimeout(() => setRetryReady(true), Math.max(0, documentBackoff.deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [documentBackoff, fromThrottledDocument, retryReady]);
   const filterOwner = useRef(initialPerson?.id ?? null);
   const [sortDirection, setSortDirection] = useState("popular");
   const [roleFilter, setRoleFilter] = useState("all");
@@ -109,6 +131,12 @@ function PersonDetails() {
       setError(null);
       setLoading(false);
       setBioExpanded(false);
+      return undefined;
+    }
+    if (fromThrottledDocument) {
+      setPerson(null);
+      setError("This filmography is temporarily unavailable.");
+      setLoading(false);
       return undefined;
     }
     setLoading(true);
@@ -155,7 +183,7 @@ function PersonDetails() {
       cancelled = true;
       controller.abort();
     };
-  }, [commitPerson, initialPerson, location.pathname, navigate, personId, personSlug, retryCount]);
+  }, [commitPerson, fromThrottledDocument, initialPerson, location.pathname, navigate, personId, personSlug, retryCount]);
 
   const roleOptions = useMemo(() => {
     const roles = new Set();
@@ -227,7 +255,7 @@ function PersonDetails() {
   }
 
   if (error === "not-found") return <NotFound title="Person not found" />;
-  if (error) return <section className="container page-unavailable"><h1>Unable to load this filmography</h1><p role="alert">{error}</p><button className="reelbot-inline-button" onClick={() => setRetry({ path: location.pathname, count: retryCount + 1 })}>Try again</button></section>;
+  if (error) return <section className="container page-unavailable"><h1>Unable to load this filmography</h1><p role="alert">{error}</p><button className="reelbot-inline-button" disabled={fromThrottledDocument && !retryReady} onClick={() => setRetry({ path: location.pathname, count: retryCount + 1 })}>Try again</button></section>;
 
   if (!person) {
     return <p className="error-message">No person data available.</p>;

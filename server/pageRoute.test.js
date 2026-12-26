@@ -51,3 +51,38 @@ test('stale metadata shortens public HTML caching without weakening private and 
     assert.deepEqual(reads, ['shell','ids','collections','movies'], 'warm requests reuse the immutable asset');
 
 });
+
+test('final actor document 429 supplies only its exact route and retry delay to React', async t => {
+    const originalFetch=global.fetch;
+    t.after(()=>{global.fetch=originalFetch;});
+    const person={id:2710,name:'James Cameron',canonical_slug:'james-cameron',movie_credits:[]};
+    const path='/people/james-cameron';
+    async function run(statuses,retryAfter){
+        let calls=0;
+        global.fetch=async()=>new Response(JSON.stringify(person),{status:statuses[calls++],headers:{'retry-after':retryAfter}});
+        const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},status(n){this.statusCode=n;return this;},send(b){this.body=b;return this;}};
+        await handler({url:path,query:{path}},res);
+        return {res,calls};
+    }
+    for(const [delay,results] of [['0',[429,429,429]],['60',[429]]]){
+        const {res,calls}=await run(results,delay);
+        assert.equal(calls,results.length);
+        assert.equal(res.statusCode,429);
+        assert.equal(res.headers['cache-control'],'no-store');
+        assert.equal(res.headers['retry-after'],delay);
+        const hint=res.body.match(/id="reelbot-person-backoff">([^<]+)</);
+        assert.deepEqual(JSON.parse(hint[1]),{path,retrySeconds:Number(delay)});
+        assert.doesNotMatch(res.body,/reelbot-person-snapshot/);
+    }
+    const good=await run([429,429,200],'0');
+    assert.equal(good.calls,3);
+    assert.equal(good.res.statusCode,200);
+    assert.match(good.res.body,/reelbot-person-snapshot/);
+    assert.doesNotMatch(good.res.body,/reelbot-person-backoff/);
+    for(const status of [404,503]){
+        const {res,calls}=await run([status],'60');
+        assert.equal(calls,1);
+        assert.equal(res.statusCode,status);
+        assert.doesNotMatch(res.body,/reelbot-person-backoff/);
+    }
+});
