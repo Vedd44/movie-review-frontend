@@ -1,6 +1,6 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
-import { CollectionsIndex } from "./CollectionPage";
+import CollectionsIndex from "./CollectionsIndex";
 import { COLLECTIONS, COLLECTION_CATEGORIES } from "./collections";
 
 function renderCollections(path = "/collections") {
@@ -15,13 +15,15 @@ function renderCollections(path = "/collections") {
   );
 }
 
+const grid = () => within(document.querySelector(".collections-index-grid"));
+
 function expectCategory(category) {
   expect(screen.getByRole("button", { name: category })).toHaveAttribute("aria-pressed", "true");
   const expected = COLLECTIONS.filter((item) => category === "All" || item.categories?.includes(category));
   expect(screen.getByText(`${expected.length} collections`)).toBeInTheDocument();
-  expect(screen.getAllByRole("link")).toHaveLength(expected.length);
+  expect(grid().getAllByRole("link")).toHaveLength(expected.length);
   for (const item of expected) {
-    expect(screen.getByRole("heading", { name: item.title })).toBeInTheDocument();
+    expect(grid().getByRole("heading", { name: item.title })).toBeInTheDocument();
   }
 }
 
@@ -99,7 +101,7 @@ test("changing category preserves unrelated parameters without treating search t
   expect(window.location.search).toBe("?source=test&q=private+search&category=genre");
   expectCategory("Genre");
   // Detail links stay clean; no query text or category is sent to another route.
-  for (const link of screen.getAllByRole("link")) expect(link.getAttribute("href")).not.toContain("?");
+  for (const link of grid().getAllByRole("link")) expect(link.getAttribute("href")).not.toContain("?");
   fireEvent.click(screen.getByRole("button", { name: "All" }));
   expect(window.location.search).toBe("?source=test&q=private+search");
 });
@@ -122,4 +124,22 @@ test('seasonal ordering refreshes at midnight and focus without disturbing categ
   view.unmount();
   expect(jest.getTimerCount()).toBe(0);
   jest.useRealTimers();
+});
+
+
+test("December shortcuts are separate from the results grid", () => {
+  jest.useFakeTimers();
+  jest.setSystemTime(new Date("2026-12-26T17:00:00Z"));
+  try {
+    renderCollections();
+    const shortcuts = within(screen.getByRole("navigation", { name: "Christmas movie night" }));
+    expect(shortcuts.getByRole("link", { name: /^Family Christmas Movies/ })).toHaveAttribute("href", "/collections/family-christmas-movies");
+    expect(shortcuts.getByRole("link", { name: /^Christmas Movies for Adults/ })).toHaveAttribute("href", "/collections/christmas-movies-for-adults");
+    expectCategory("All");
+    fireEvent.click(screen.getByRole("button", { name: "Seasonal" }));
+    expect(screen.queryByRole("navigation", { name: "Christmas movie night" })).not.toBeInTheDocument();
+    expectCategory("Seasonal");
+  } finally {
+    jest.useRealTimers();
+  }
 });

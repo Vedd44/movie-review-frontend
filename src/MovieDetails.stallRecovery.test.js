@@ -91,22 +91,17 @@ test('navigation away from stalled detail recovers and ignores a late abandoned 
  expect(screen.getByRole('heading',{name:'Aliens'})).toBeInTheDocument();expect(screen.queryByRole('heading',{name:'Stale film'})).not.toBeInTheDocument();
 });
 
-test('timeout error offers explicit reload, and the same collection visit recovers on retry', async()=>{
- const originalLocation=window.location;const reload=jest.fn();
- delete window.location; window.location={...originalLocation,reload};
+test('timeout error retries in place and keeps the collection return context', async()=>{
  const state={source:'collection',collectionVisit:{slug:'best-movies-of-the-1980s',movieId:679,moviePath:'/movies/aliens-1986'}};
- const view=()=> <MemoryRouter initialEntries={[{pathname:'/movies/aliens-1986',state}]}><Routes><Route path='/movies/:movieSlug' element={<MovieDetails/>}/></Routes></MemoryRouter>;
- try {
-  axios.get.mockRejectedValue(Object.assign(new Error('timeout'),{code:'ECONNABORTED'}));
-  const first=render(view());
-  await screen.findByRole('heading',{name:'Unable to load this movie'});
-  fireEvent.click(screen.getByRole('button',{name:'Try again'}));expect(reload).toHaveBeenCalledTimes(1);expect(axios.get).toHaveBeenCalledTimes(1);
-  first.unmount();
-  axios.get.mockImplementation(url=>Promise.resolve(String(url).includes('/reelbot-take')?{data:{take:generatedTake}}:{data:movie}));
-  render(view());await screen.findByRole('heading',{name:'Aliens'});
-  expect(screen.getByRole('link',{name:'Back to Best Movies of the 1980s'})).toHaveAttribute('href','/collections/best-movies-of-the-1980s');
-  expect(screen.queryByRole('heading',{name:'Unable to load this movie'})).not.toBeInTheDocument();
- } finally {delete window.location;window.location=originalLocation;}
+ axios.get.mockRejectedValueOnce(Object.assign(new Error('timeout'),{code:'ECONNABORTED'}));
+ render(<MemoryRouter initialEntries={[{pathname:'/movies/aliens-1986',state}]}><Routes><Route path='/movies/:movieSlug' element={<MovieDetails/>}/></Routes></MemoryRouter>);
+ await screen.findByRole('heading',{name:'Unable to load this movie'});
+ expect(axios.get).toHaveBeenCalledTimes(1);
+ fireEvent.click(screen.getByRole('button',{name:'Try again'}));
+ await screen.findByRole('heading',{name:'Aliens'});
+ expect(axios.get.mock.calls.filter(([url])=>!String(url).includes('/reelbot-take'))).toHaveLength(2);
+ expect(screen.getByRole('link',{name:'Back to Best Movies of the 1980s'})).toHaveAttribute('href','/collections/best-movies-of-the-1980s');
+ expect(screen.queryByRole('heading',{name:'Unable to load this movie'})).not.toBeInTheDocument();
 });
 
 test('a catalog 429 shows only exact-movie facts, and an explicit retry restores full details', async () => {

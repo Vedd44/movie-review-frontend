@@ -39,7 +39,7 @@ const HowReelbotWorks = lazy(() => import("./HowReelbotWorks"));
 const MovieDetails = lazy(() => import("./MovieDetails"));
 const PersonDetails = lazy(() => import("./PersonDetails"));
 const CollectionPage = lazy(() => import("./CollectionPage"));
-const CollectionsIndex = lazy(() => import("./CollectionPage").then((module) => ({ default: module.CollectionsIndex })));
+const CollectionsIndex = lazy(() => import("./CollectionsIndex"));
 
 function RouteLoading() {
   return (

@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useNavigate, useLocation } from "react-router-dom";
 import axios from "axios";
 import BrowseLibrary from "./BrowseLibrary";
-import { CollectionsIndex } from "./CollectionPage";
+import CollectionsIndex from "./CollectionsIndex";
 import useTasteProfile from "./hooks/useTasteProfile";
 import { useAuth } from "./context/AuthContext";
 import { clearBrowseHistory } from "./browseHistory";

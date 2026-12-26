@@ -27,3 +27,9 @@ test("exact numeric people paths preserve credit identity without trusting unrel
   expect(getPersonPath({ id: 2710, name: "James Cameron", canonical_path: "/person/10205" })).toBe("/people/james-cameron");
   expect(getPersonPath({ id: 2710, name: "James Cameron", canonical_path: "https://example.com/person/2710" })).toBe("/people/james-cameron");
 });
+
+
+test("preserves January 1 calendar years and undated numeric routes", () => {
+  expect(getMoviePath({ id: 1, title: "January Test", release_date: "2026-01-01" })).toBe("/movies/january-test-2026");
+  expect(getMoviePath({ id: 1, title: "Undated Film" })).toMatch(/\/1(?:\/|$)/);
+});

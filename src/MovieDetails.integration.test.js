@@ -197,19 +197,28 @@ test("links cast and director to canonical people routes and handles missing hea
   await waitFor(() => expect(axios.get).toHaveBeenCalledWith(expect.stringContaining("/movies/resolve/aliens-1986"), expect.objectContaining({ signal: expect.anything() })));
 });
 
-test("legacy movie URLs canonicalize to title and year", async () => {
+test("canonicalizing a legacy URL reuses its details while the next movie loads once", async () => {
+  const second = { ...movie, id: 1580, title: "Rope", release_date: "1948-01-01", release_year: 1948 };
+  axios.get.mockImplementation((url) => Promise.resolve(String(url).includes("/reelbot-take")
+    ? { data: { take: generatedTake } }
+    : { data: String(url).endsWith("/movies/resolve/rope-1948") ? second : movie }));
+  const requests = () => axios.get.mock.calls.map(([url]) => String(url)).filter(url => !url.includes("/reelbot-take"));
+  const page = <><MovieDetails /><LocationProbe /><Link to="/movies/rope-1948">Next film</Link></>;
   render(
     <MemoryRouter initialEntries={["/movies/679/aliens"]}>
       <Routes>
-        <Route path="/movies/:legacyMovieId/:legacySlug" element={<><MovieDetails /><LocationProbe /></>} />
-        <Route path="/movies/:movieSlug" element={<><MovieDetails /><LocationProbe /></>} />
+        <Route path="/movies/:legacyMovieId/:legacySlug" element={page} />
+        <Route path="/movies/:movieSlug" element={page} />
       </Routes>
     </MemoryRouter>
   );
 
-  expect(await screen.findByRole("heading", { name: "Aliens" })).toBeInTheDocument();
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/movies/aliens-1986"));
-  expect(axios.get).toHaveBeenCalledWith(expect.stringContaining("/movies/679"), expect.objectContaining({ signal: expect.anything() }));
+  expect(await screen.findByRole("heading", { name: "Aliens" })).toBeInTheDocument();
+  expect(requests()).toEqual([expect.stringMatching(/\/movies\/679$/)]);
+  fireEvent.click(screen.getByRole("link", { name: "Next film" }));
+  expect(await screen.findByRole("heading", { name: "Rope" })).toBeInTheDocument();
+  expect(requests()).toEqual([expect.stringMatching(/\/movies\/679$/), expect.stringMatching(/\/movies\/resolve\/rope-1948$/)]);
 });
 
 test("partial movie data keeps identity and Save without inventing availability", async () => {

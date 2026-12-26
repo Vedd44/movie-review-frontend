@@ -137,7 +137,13 @@ export const getViewLabel = (view) => {
   return VIEW_OPTIONS.find((option) => option.id === view)?.label || "Now Playing";
 };
 
-export const getReleaseYear = (releaseDate) => (releaseDate ? new Date(releaseDate).getFullYear() : "TBA");
+export const getReleaseYear = (releaseDate) => {
+  if (!releaseDate) return "TBA";
+  // TMDB release dates are calendar dates, not local instants. In western
+  // time zones UTC midnight on Jan. 1 would otherwise become Dec. 31.
+  const dateOnly = typeof releaseDate === "string" && releaseDate.match(/^(\d{4})-\d{2}-\d{2}$/);
+  return dateOnly ? Number(dateOnly[1]) : new Date(releaseDate).getFullYear();
+};
 
 export const slugifyMovieTitle = (title) =>
   String(title || "movie")

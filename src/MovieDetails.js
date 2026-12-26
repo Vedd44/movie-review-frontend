@@ -8,7 +8,7 @@ import ReviewExcerpts from "./components/ReviewExcerpts";
 import { parseSharedPick } from "./sharedPick";
 import ArtworkFallback from "./components/ArtworkFallback";
 import EditorialBackdrop, { getEditorialBackdrop } from "./components/EditorialBackdrop";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import axios from "axios";
 import "./App.css";
@@ -155,6 +155,7 @@ function MovieDetails() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
+  const canonicalHandoff = useRef(null);
   const [partial, setPartial] = useState(null);
   const canShowPublicSnapshot = !shareId && !new URLSearchParams(location.search).has("pick");
   const fallback = canShowPublicSnapshot && (partial?.path === location.pathname ? partial.data : getInitialMoviePageSnapshot(location.pathname));
@@ -166,6 +167,11 @@ function MovieDetails() {
   const isSuperAdmin = user?.app_metadata?.role === "super_admin";
 
   useEffect(() => {
+    // Replacing a legacy URL with its canonical URL is the same film visit.
+    // Keep the loaded payload instead of starting a second catalog request.
+    const handoff = canonicalHandoff.current;
+    if (handoff?.path === location.pathname && canShowPublicSnapshot && handoff.retry === retry) return;
+    canonicalHandoff.current = null;
     let cancelled = false;
     const controller = new AbortController();
     const snapshotId = canShowPublicSnapshot ? getInitialMoviePageSnapshot(location.pathname)?.movieId : null;
@@ -193,6 +199,7 @@ function MovieDetails() {
         setMovie(response.data);
         const canonicalPath = getMoviePath(response.data);
         if (!shareId && location.pathname !== canonicalPath) {
+          if (canShowPublicSnapshot) canonicalHandoff.current = { path: canonicalPath, retry };
           navigate(canonicalPath, { replace: true, state: location.state });
         }
       })
