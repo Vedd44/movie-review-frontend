@@ -26,6 +26,7 @@ import { openAskReelbot, useAskReelbotPageContext } from "./context/AskReelbotCo
 import { trackProductEvent } from "./analytics";
 import { COLLECTIONS } from "./collections";
 import { useAuth } from "./context/AuthContext";
+import { getMovieRetryDelay, readFilmographyMovieHandoff } from "./services/filmographyMovieHandoff";
 import { requestMovieDetails } from "./services/movieDetailRequest";
 import { fetchMoviePageSnapshot, getInitialMoviePageSnapshot } from "./services/moviePageSnapshot";
 
@@ -149,9 +150,24 @@ function MovieDetails() {
   const [error, setError] = useState(null);
   const [retry, setRetry] = useState(0);
   const canonicalHandoff = useRef(null);
+  const staleRetry = useRef(null);
+  const catalogStale = movie?.catalog_stale === true;
   const [partial, setPartial] = useState(null);
   const canShowPublicSnapshot = !shareId && !new URLSearchParams(location.search).has("pick");
-  const fallback = canShowPublicSnapshot && (partial?.path === location.pathname ? partial.data : getInitialMoviePageSnapshot(location.pathname));
+  const credit = canShowPublicSnapshot && readFilmographyMovieHandoff(location.pathname, location.state?.filmographyMovie);
+  const initialSnapshot = canShowPublicSnapshot && getInitialMoviePageSnapshot(location.pathname);
+  const documentSnapshot = !credit || initialSnapshot?.movieId === credit.movieId ? initialSnapshot : null;
+  const fallback = canShowPublicSnapshot && (partial?.path === location.pathname ? partial.data : documentSnapshot || credit);
+  const creditId = credit?.movieId;
+  const snapshotId = documentSnapshot?.movieId || creditId;
+  const hasVerifiedFallback = Boolean(documentSnapshot || creditId);
+  const [retryBlock, setRetryBlock] = useState(null);
+  const retryBlocked = retryBlock?.entry === location.key;
+  useEffect(() => {
+    if (!retryBlock) return undefined;
+    const timer = setTimeout(() => setRetryBlock(null), Math.max(0, retryBlock.until - Date.now()));
+    return () => clearTimeout(timer);
+  }, [retryBlock]);
   const [genericTake, setGenericTake] = useState(null);
   const [genericTakeLoading, setGenericTakeLoading] = useState(false);
   const [isTrailerOpen, setIsTrailerOpen] = useState(false);
@@ -171,17 +187,19 @@ function MovieDetails() {
     canonicalHandoff.current = null;
     let cancelled = false;
     const controller = new AbortController();
-    const snapshotId = canShowPublicSnapshot ? getInitialMoviePageSnapshot(location.pathname)?.movieId : null;
     const numericRouteId = legacyMovieId || (/^\d+$/.test(movieSlug || "") ? movieSlug : snapshotId);
-    const endpoint = numericRouteId
-      ? `${API_BASE_URL}/movies/${numericRouteId}`
+    const matchingStaleRetry = staleRetry.current?.entry === location.key && staleRetry.current?.path === location.pathname;
+    const expectedMovieId = matchingStaleRetry ? staleRetry.current.movieId : numericRouteId;
+    const endpoint = expectedMovieId
+      ? `${API_BASE_URL}/movies/${expectedMovieId}`
       : `${API_BASE_URL}/movies/resolve/${encodeURIComponent(movieSlug || "")}`;
 
     setLoading(true);
     setError(null);
-    setMovie(null); setStoredSharedPick(null);
+    if (!matchingStaleRetry) setMovie(null);
+    setStoredSharedPick(null);
     const loadMovie = async () => {
-      if (!shareId) return requestMovieDetails(endpoint, { signal: controller.signal });
+      if (!shareId) return requestMovieDetails(endpoint, { signal: controller.signal, allowShortRetry: !creditId && !matchingStaleRetry });
       if (!/^[A-Za-z0-9_-]{12}$/.test(shareId)) throw Object.assign(new Error('Shared pick not found'), {response:{status:404}});
       const response = await axios.get(`${API_BASE_URL}/reelbot/shares/${shareId}`, {signal: controller.signal});
       const snapshot = parseSharedPick(new URLSearchParams({pick:JSON.stringify(response.data)}).toString());
@@ -192,7 +210,7 @@ function MovieDetails() {
     loadMovie()
       .then((response) => {
         if (cancelled) return;
-        if (numericRouteId && response.data?.id !== Number(numericRouteId)) throw new Error("Movie identity did not match this page");
+        if (expectedMovieId && response.data?.id !== Number(expectedMovieId)) throw new Error("Movie identity did not match this page");
         setMovie(response.data);
         const canonicalPath = getMoviePath(response.data);
         if (!shareId && location.pathname !== canonicalPath) {
@@ -203,8 +221,14 @@ function MovieDetails() {
       .catch(async (requestError) => {
         if (cancelled || controller.signal.aborted) return;
         const status = requestError.response?.status;
+        if (creditId || matchingStaleRetry) {
+          const delay = getMovieRetryDelay(requestError);
+          if (delay > 0) setRetryBlock({ entry: location.key, until: Date.now() + delay });
+        }
         if (status !== 404) console.error("Error fetching movie details:", requestError);
-        if (canShowPublicSnapshot && (!status || status === 429 || status >= 500) && !getInitialMoviePageSnapshot(location.pathname)) {
+        if (matchingStaleRetry && status !== 404) return;
+        if (matchingStaleRetry) setMovie(null);
+        if (canShowPublicSnapshot && (!status || status === 429 || status >= 500) && !hasVerifiedFallback) {
           const data = await fetchMoviePageSnapshot(location.pathname, controller.signal);
           if (!cancelled && data) setPartial({ path: location.pathname, data });
         }
@@ -215,7 +239,7 @@ function MovieDetails() {
       });
 
     return () => { cancelled = true; controller.abort(); };
-  }, [canShowPublicSnapshot, legacyMovieId, location.pathname, location.state, movieSlug, shareId, navigate, retry]);
+  }, [canShowPublicSnapshot, creditId, hasVerifiedFallback, legacyMovieId, location.key, location.pathname, location.state, movieSlug, shareId, snapshotId, navigate, retry]);
 
   useEffect(() => {
     if (!movie?.id) return;
@@ -237,7 +261,7 @@ function MovieDetails() {
     let cancelled = false;
     setGenericTake(null);
 
-    if (!movie?.id) {
+    if (!movie?.id || catalogStale) {
       setGenericTakeLoading(false);
       return undefined;
     }
@@ -256,7 +280,7 @@ function MovieDetails() {
       });
 
     return () => { cancelled = true; controller.abort(); };
-  }, [movie?.id]);
+  }, [catalogStale, movie?.id]);
   const reelbotTake = useMemo(
     () => buildReelbotTake({ movie, recommendationContext: sharedPick ? null : recommendationContext, genericTake }),
     [genericTake, movie, recommendationContext, sharedPick]
@@ -372,26 +396,27 @@ function MovieDetails() {
     <button type="button" className="detail-text-action detail-topbar-return" onClick={backToPick}>Back to your pick</button>
   ) : null;
 
-  if (fallback && (loading || (error && error !== "not-found"))) {
+  if (!catalogStale && fallback && (loading || (error && error !== "not-found"))) {
     return (
       <section className="container page-unavailable">
         {pickReturnButton}
         <h1>{fallback.title}</h1>
+        {fallback.posterPath && <img src={`https://image.tmdb.org/t/p/w185${fallback.posterPath}`} alt="" width="185" height="278" />}
         {fallback.facts.length > 0 && <p>{fallback.facts.join(" · ")}</p>}
         {fallback.description && <p>{fallback.description}</p>}
         {fallback.director && <p>Directed by {fallback.director}</p>}
         {fallback.cast.length > 0 && <p>Cast: {fallback.cast.join(", ")}</p>}
-        <p role="status">{loading ? "Loading full movie details…" : fallback.movieId ? "The rest of the movie details couldn’t load." : "Full details, including where to watch, are temporarily unavailable."}</p>
+        <p role="status">{loading ? "Loading full movie details…" : credit && fallback === credit ? "Full details, including the synopsis, cast, and where to watch, are temporarily unavailable." : fallback.movieId ? "The rest of the movie details couldn’t load." : "Full details, including where to watch, are temporarily unavailable."}</p>
         {fallback.movieId ? (
           <p><a className="detail-text-action" href={`https://www.themoviedb.org/movie/${fallback.movieId}/watch?locale=US`} target="_blank" rel="noopener noreferrer">Check U.S. viewing options on TMDB <span aria-hidden="true">↗</span></a></p>
         ) : null}
-        {!loading && <button type="button" className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>}
+        {!loading && <button type="button" className="reelbot-inline-button" disabled={retryBlocked} onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button>}
       </section>
     );
   }
-  if (loading) return <div className="loading-message" role="status"><span className="status-glyph" aria-hidden="true"></span><span>Loading movie details...</span></div>;
+  if (loading && !catalogStale) return <div className="loading-message" role="status"><span className="status-glyph" aria-hidden="true"></span><span>Loading movie details...</span></div>;
   if (error === "not-found" && !hasPickReturn) return <NotFound title="Movie not found" />;
-  if (error) return <section className="container page-unavailable">{pickReturnButton}<h1>{error === "not-found" ? "Movie not found" : "Unable to load this movie"}</h1><p role="alert">{error === "not-found" ? "This movie page couldn’t be found." : error}</p><button className="reelbot-inline-button" onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button></section>;
+  if (error) return <section className="container page-unavailable">{pickReturnButton}<h1>{error === "not-found" ? "Movie not found" : "Unable to load this movie"}</h1><p role="alert">{error === "not-found" ? "This movie page couldn’t be found." : error}</p><button className="reelbot-inline-button" disabled={retryBlocked} onClick={() => setRetry((attempt) => attempt + 1)}>Try again</button></section>;
   if (!movie) return <p className="error-message">No data available.</p>;
 
   const editorialBackdrop = !sharedPick ? getEditorialBackdrop(movie.backdrop_path) : "";
@@ -488,7 +513,21 @@ function MovieDetails() {
           <button type="button" className="detail-text-action detail-take-cta" onClick={() => openAskReelbot({ prompt: `What should I know about ${movie.title}?` })}><span className="detail-take-cta-label">Ask ReelBot about this movie</span><span aria-hidden="true">→</span></button>
         </section>
 
-        <WatchAvailability availability={movie.watch_providers} sectionId="where-to-watch" movie={movie} />
+        {catalogStale ? (
+          <section id="where-to-watch" className="detail-info-card detail-info-card--utility detail-anchor-target">
+            <h2 className="detail-section-title">Where to Watch</h2>
+            <p className="detail-secondary-text" role="status">{loading ? "Checking for up-to-date details…" : "Viewing options are temporarily unconfirmed."}</p>
+            {Number.isSafeInteger(movie.id) && movie.id > 0 && (
+              <a className="detail-text-action" href={`https://www.themoviedb.org/movie/${movie.id}/watch?locale=US`} target="_blank" rel="noopener noreferrer">Check U.S. viewing options on TMDB <span aria-hidden="true">↗</span></a>
+            )}
+            {!shareId && (
+              <button type="button" className="reelbot-inline-button" disabled={loading || retryBlocked} onClick={() => {
+                staleRetry.current = {entry: location.key, path: location.pathname, movieId: movie.id};
+                setRetry(attempt => attempt + 1);
+              }}>Refresh movie details</button>
+            )}
+          </section>
+        ) : <WatchAvailability availability={movie.watch_providers} sectionId="where-to-watch" movie={movie} />}
         {featuredCollections.length ? (
           <section className="detail-featured-collections" aria-labelledby="related-collections-heading">
             <div id="related-collections-heading" className="detail-description-label">Related collections</div>

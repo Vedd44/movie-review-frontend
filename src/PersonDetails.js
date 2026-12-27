@@ -8,6 +8,7 @@ import axios from "axios";
 import "./App.css";
 import NotFound from "./NotFound";
 import { buildAbsoluteUrl } from "./siteConfig";
+import { buildFilmographyMovieHandoff } from "./services/filmographyMovieHandoff";
 import MovieCardMeta from "./components/MovieCardMeta";
 import { API_BASE_URL, formatMovieDate, getMoviePath, getPersonPath } from "./discovery";
 import { buildBreadcrumbJsonLd, buildItemListJsonLd, usePageMetadata } from "./seo";
@@ -312,9 +313,13 @@ function PersonDetails() {
           <label className="person-appearances-toggle"><input type="checkbox" checked={includeAppearances} onChange={event => setIncludeAppearances(event.target.checked)} /> Include self appearances and archive footage</label>
           {sortedCredits.length ? (
             <div className="person-credit-grid">
-              {sortedCredits.map((movie) => (
+              {sortedCredits.map((movie) => {
+                const path = getMoviePath(movie);
+                const credit = buildFilmographyMovieHandoff(movie);
+                const state = credit ? { filmographyMovie: credit } : undefined;
+                return (
                 <article key={movie.id} className="person-credit-card">
-                  <Link to={getMoviePath(movie)} className="person-credit-poster-link" aria-label={`Open ${movie.title}`}>
+                  <Link to={path} state={state} className="person-credit-poster-link" aria-label={`Open ${movie.title}`}>
                     {movie.poster_path ? (
                       <img
                         src={`https://image.tmdb.org/t/p/w185${movie.poster_path}`}
@@ -333,7 +338,7 @@ function PersonDetails() {
                   <div className="person-credit-copy">
                     <MovieCardMeta movie={movie} />
                     <h3 className="person-credit-title">
-                      <Link to={getMoviePath(movie)} className="movie-title-link">
+                      <Link to={path} state={state} className="movie-title-link">
                         {movie.title}
                       </Link>
                     </h3>
@@ -341,7 +346,8 @@ function PersonDetails() {
                     {movie.roles?.length ? <p className="person-credit-role">{movie.roles.join(" / ")}</p> : null}
                   </div>
                 </article>
-              ))}
+                );
+              })}
             </div>
           ) : (
             <div className="empty-state">

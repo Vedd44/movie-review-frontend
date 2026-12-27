@@ -1,6 +1,8 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, Link, useLocation, useNavigate } from "react-router-dom";
 import axios from "axios";
+import PersonDetails from "./PersonDetails";
+import { buildFilmographyMovieHandoff } from "./services/filmographyMovieHandoff";
 import MovieDetails from "./MovieDetails";
 import { useAuth } from "./context/AuthContext";
 import useTasteProfile from "./hooks/useTasteProfile";
@@ -156,4 +158,99 @@ test('the shared-pick URL still loads its original private snapshot instead of p
     expect(axios.get.mock.calls[1][0]).toMatch(/\/movies\/679$/);
     expect(screen.queryByRole('link',{name:'Check U.S. viewing options on TMDB'})).not.toBeInTheDocument();
   } finally {snapshot.mockRestore();}
+});
+
+
+test("clicking a filmography credit keeps verified facts through throttling, without another lookup", async()=>{
+  const actor={id:2710,name:"James Cameron",canonical_slug:"james-cameron",movie_credits:[{...movie,roles:["Director"]}]};
+  const oldFetch=global.fetch;
+  global.fetch=jest.fn();
+  const log=jest.spyOn(console,"error").mockImplementation(()=>{});
+  jest.useFakeTimers();
+  axios.get.mockResolvedValueOnce({data:actor}).mockRejectedValueOnce({response:{status:429,headers:{"retry-after":"2"},data:{retry_after_seconds:1}}});
+  try{
+    render(<MemoryRouter initialEntries={["/people/james-cameron"]}><Routes>
+      <Route path="/people/:personSlug" element={<PersonDetails/>}/>
+      <Route path="/movies/:movieSlug" element={<MovieDetails/>}/>
+    </Routes></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("link",{name:"Open Aliens"}));
+    expect(await screen.findByText(/synopsis, cast, and where to watch, are temporarily unavailable/)).toBeInTheDocument();
+    expect(screen.getByRole("heading",{name:"Aliens"})).toBeInTheDocument();
+    expect(screen.getByText("1986")).toBeInTheDocument();
+    expect(axios.get.mock.calls[1][0]).toMatch(/\/movies\/679$/);
+    const retry=screen.getByRole("button",{name:"Try again"});
+    expect(retry).toBeDisabled();
+    act(()=>jest.advanceTimersByTime(1500));
+    expect(retry).toBeDisabled();
+    expect(global.fetch).not.toHaveBeenCalled();
+    expect(fetchWatchmodeAvailability).not.toHaveBeenCalled();
+    expect(axios.get).toHaveBeenCalledTimes(2);
+    act(()=>jest.advanceTimersByTime(500));
+    expect(retry).toBeEnabled();
+    fireEvent.click(retry);
+    expect(await screen.findByText(movie.description,{exact:false})).toBeInTheDocument();
+  } finally {jest.useRealTimers();global.fetch=oldFetch;log.mockRestore();}
+});
+
+test("wrong film identity cannot replace a handoff, but an authoritative 404 can", async()=>{
+  const state={filmographyMovie:buildFilmographyMovieHandoff(movie)};
+  const visit=()=>render(<MemoryRouter initialEntries={[{pathname:"/movies/aliens-1986",state}]}><Routes><Route path="/movies/:movieSlug" element={<MovieDetails/>}/></Routes></MemoryRouter>);
+  const log=jest.spyOn(console,"error").mockImplementation(()=>{});
+  try {
+    axios.get.mockResolvedValueOnce({data:{...movie,id:999,title:"Wrong edition"}});
+    const page=visit();
+    await screen.findByText(/synopsis, cast, and where to watch, are temporarily unavailable/);
+    expect(screen.queryByRole("heading",{name:"Wrong edition"})).not.toBeInTheDocument();
+    expect(axios.get.mock.calls[0][0]).toMatch(/\/movies\/679$/);
+    page.unmount();
+    axios.get.mockRejectedValueOnce({response:{status:404}});
+    visit();
+    expect(await screen.findByRole("heading",{name:"Movie not found"})).toBeInTheDocument();
+    expect(screen.queryByRole("heading",{name:"Aliens"})).not.toBeInTheDocument();
+  } finally {log.mockRestore();}
+});
+
+
+test("a handoff from another path is ignored rather than used to look up or label the movie", async()=>{
+  const state={filmographyMovie:buildFilmographyMovieHandoff(movie)};
+  const other={...movie,id:157336,title:"Interstellar",release_date:"2014-11-05"};
+  axios.get.mockResolvedValueOnce({data:other});
+  render(<MemoryRouter initialEntries={[{pathname:"/movies/interstellar-2014",state}]}><Routes>
+    <Route path="/movies/:movieSlug" element={<MovieDetails/>}/>
+  </Routes></MemoryRouter>);
+  expect(await screen.findByRole("heading",{name:"Interstellar"})).toBeInTheDocument();
+  expect(axios.get.mock.calls[0][0]).toMatch(/\/movies\/resolve\/interstellar-2014$/);
+  expect(screen.queryByRole("heading",{name:"Aliens"})).not.toBeInTheDocument();
+});
+
+test("exact stale movie skips Take and provider lookups, then refreshes once explicitly", async()=>{
+  const stale={...movie,catalog_stale:true,watch_providers:null,availability_status:null};
+  const log=jest.spyOn(console,"error").mockImplementation(()=>{});
+  jest.useFakeTimers();
+  axios.get.mockResolvedValueOnce({data:stale})
+    .mockRejectedValueOnce({response:{status:429,headers:{"retry-after":"2"},data:{retry_after_seconds:2}}})
+    .mockResolvedValueOnce({data:movie});
+  try {
+    render(<MemoryRouter initialEntries={["/movies/aliens-1986"]}><Routes><Route path="/movies/:movieSlug" element={<MovieDetails/>}/></Routes></MemoryRouter>);
+    expect(await screen.findByText("Viewing options are temporarily unconfirmed.")).toBeInTheDocument();
+    expect(screen.getByRole("heading",{name:"Aliens"})).toBeInTheDocument();
+    expect(screen.getByRole("link",{name:"Check U.S. viewing options on TMDB"})).toHaveAttribute("href","https://www.themoviedb.org/movie/679/watch?locale=US");
+    expect(fetchWatchmodeAvailability).not.toHaveBeenCalled();
+    expect(axios.get).toHaveBeenCalledTimes(1);
+    const refresh=screen.getByRole("button",{name:"Refresh movie details"});
+    await act(async()=>fireEvent.click(refresh));
+    expect(refresh).toBeDisabled();
+    expect(screen.getByRole("heading",{name:"Aliens"})).toBeInTheDocument();
+    expect(axios.get.mock.calls[1][0]).toMatch(/\/movies\/679$/);
+    act(()=>jest.advanceTimersByTime(2000));
+    expect(refresh).toBeEnabled();
+    expect(axios.get).toHaveBeenCalledTimes(2);
+    expect(fetchWatchmodeAvailability).not.toHaveBeenCalled();
+    fireEvent.click(refresh);
+    await waitFor(()=>expect(screen.queryByRole("button",{name:"Refresh movie details"})).not.toBeInTheDocument());
+    expect(screen.queryByText("Viewing options are temporarily unconfirmed.")).not.toBeInTheDocument();
+    expect(axios.get.mock.calls[2][0]).toMatch(/\/movies\/679$/);
+    expect(axios.get.mock.calls[3][0]).toMatch(/\/movies\/679\/reelbot-take$/);
+    expect(fetchWatchmodeAvailability).toHaveBeenCalledTimes(1);
+  } finally {jest.useRealTimers();log.mockRestore();}
 });

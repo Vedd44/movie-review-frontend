@@ -24,7 +24,7 @@ function waitForRetry(delay, signal) {
   });
 }
 
-export async function requestMovieDetails(url, { signal } = {}) {
+export async function requestMovieDetails(url, { signal, allowShortRetry = true } = {}) {
   if (signal?.aborted) throw abortError();
   const controller = new AbortController();
   let rejectTermination;
@@ -46,7 +46,7 @@ export async function requestMovieDetails(url, { signal } = {}) {
         return await axios.get(url, { signal: controller.signal, timeout: DETAIL_DEADLINE_MS });
       } catch (error) {
         const delay = shortRetryDelay(error);
-        if (controller.signal.aborted || delay === null || attempt >= 2) throw error;
+        if (controller.signal.aborted || !allowShortRetry || delay === null || attempt >= 2) throw error;
         await waitForRetry(delay, controller.signal);
       }
     }
