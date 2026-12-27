@@ -17,9 +17,10 @@ import collectionMovieManifest from "./generatedCollectionMovies.json";
 
 import { collectionMovieNote, collectionItemList, collectionSocialImagePath } from "./collectionEditorial";
 import { getSiteOrigin } from "./siteConfig";
+import { buildFilmographyMovieHandoff } from "./services/filmographyMovieHandoff";
 
 function CollectionCard({ movie, note, collection }) {
-  const state = createCollectionVisit(collection, movie);
+  const state = {...createCollectionVisit(collection, movie), filmographyMovie: buildFilmographyMovieHandoff(movie)};
   return (
     <article className="movie-card movie-card--browse collection-movie-card">
       <div className="movie-poster-shell">

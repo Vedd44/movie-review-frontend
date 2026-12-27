@@ -1,7 +1,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const handler = require('../api/page');
+const { createPageHandler } = require('../api/page');
+const handler = createPageHandler({catalogRead:(_endpoint,load)=>load()});
 const {sharedPickQuery} = require('../src/sharedPick');
 const movie = {id:157336, title:'Interstellar', canonical_slug:'interstellar-2014', release_year:2014, description:'A journey through space'};
 test('stale metadata shortens public HTML caching without weakening private and error semantics', async t => {
@@ -57,10 +58,10 @@ test('final actor document 429 supplies only its exact route and retry delay to 
     t.after(()=>{global.fetch=originalFetch;});
     const person={id:2710,name:'James Cameron',canonical_slug:'james-cameron',movie_credits:[]};
     const path='/people/james-cameron';
-    async function run(statuses,retryAfter, headers){
+    async function run(statuses,retryAfter, headers, tokenLimited = false){
         let calls=0;
         const sent=[];
-        global.fetch=async(_,options)=>{ sent.push(options.headers); return new Response(JSON.stringify(person),{status:statuses[calls++],headers:{'retry-after':retryAfter}}); };
+        global.fetch=async(_,options)=>{ sent.push(options.headers); return new Response(JSON.stringify(person),{status:statuses[calls++],headers:{'retry-after':retryAfter,...(tokenLimited ? {'x-reelbot-catalog-admissibility':'token-limited'} : {})}}); };
         const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},status(n){this.statusCode=n;return this;},send(b){this.body=b;return this;}};
         await handler({url:path,query:{path},headers},res);
         return {res,calls,sent};
@@ -75,6 +76,11 @@ test('final actor document 429 supplies only its exact route and retry delay to 
         assert.deepEqual(JSON.parse(hint[1]),{path,retrySeconds:Number(delay)});
         assert.doesNotMatch(res.body,/reelbot-person-snapshot/);
     }
+    const exhausted=await run([429,429,429],'1',{},true);
+    assert.equal(exhausted.calls,1,'do not repeat a known exhausted budget');
+    assert.equal(exhausted.res.statusCode,429);
+    assert.equal(exhausted.res.headers['retry-after'],'1');
+    assert.match(exhausted.res.body,/reelbot-person-backoff/);
     const good=await run([429,429,200],'0',{'user-agent':'Googlebot/2.1','cookie':'not-forwarded'});
     assert.deepEqual(good.sent, ['first','retry','retry'].map(phase=>({'X-ReelBot-Catalog-Ingress':`document-crawler-${phase}` })));
     assert.equal(good.calls,3);
@@ -87,4 +93,40 @@ test('final actor document 429 supplies only its exact route and retry delay to 
         assert.equal(res.statusCode,status);
         assert.doesNotMatch(res.body,/reelbot-person-backoff/);
     }
+});
+
+test('public page handler coalesces concurrent reads across equivalent HTML URLs and never stores throttling', async t => {
+  const originalFetch=global.fetch, read=fs.readFileSync;
+  t.after(()=>{global.fetch=originalFetch;fs.readFileSync=read;});
+  fs.readFileSync=(file,...args)=>{
+    if(String(file).endsWith('/shell.html'))return '<html><head></head><body><div id="root"></div></body></html>';
+    if(String(file).endsWith('/movie-ids.json'))return JSON.stringify({'interstellar-2014':movie.id});
+    if(String(file).endsWith('/movies.json'))return JSON.stringify({'interstellar-2014':movie});
+    return read.call(fs,file,...args);
+  };
+  const page = createPageHandler();
+  const invoke = async (handler,path,query='') => {
+    const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},status(n){this.statusCode=n;return this;},send(b){this.body=b;return this;},end(){return this;}};
+    await handler({url:path+query,query:{path}},res);return res;
+  };
+  let calls=0;
+  global.fetch=async()=>{calls++;await new Promise(r=>setImmediate(r));return Response.json(movie);};
+  const path='/movies/interstellar-2014';
+  const parallel=await Promise.all(Array.from({length:20},(_,n)=>invoke(page,path,'?tracking='+n)));
+  assert.ok(parallel.every(r=>r.statusCode===200 && r.body.includes('Interstellar')));
+  assert.equal(calls,1);
+  assert.equal((await invoke(page,path)).statusCode,200);
+  assert.equal(calls,1);
+  const share=await invoke(page,path,'?'+sharedPickQuery(movie,'Good','Brief'));
+  assert.equal(share.headers['cache-control'],'private, no-store');
+  assert.equal(calls,2,'private share never participates in the public process cache');
+  const cold=createPageHandler();
+  global.fetch=async()=>{calls++;return new Response('{}',{status:429,headers:{'retry-after':'1','x-reelbot-catalog-admissibility':'token-limited'}});};
+  const partial=await invoke(cold,path);
+  assert.equal(partial.statusCode,429);
+  assert.match(partial.body,/<h1>Interstellar<\/h1>/);
+  assert.equal(partial.headers['cache-control'],'no-store');
+  assert.equal(partial.headers['retry-after'],'1');
+  global.fetch=async()=>new Response('{}',{status:404});
+  assert.equal((await invoke(cold,path)).statusCode,404,'authoritative missing still wins over existing editorial facts');
 });

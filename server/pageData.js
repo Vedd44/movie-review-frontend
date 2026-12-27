@@ -36,7 +36,8 @@ async function apiJson(endpoint, fetcher) {
     response = await fetcher(API+endpoint, {signal});
     const header = response.headers?.get('retry-after');
     const retryAfter = /^\d+$/.test(header || '') ? Number(header) : 1;
-    if (response.status !== 429 || !endpoint.includes('view=metadata') || attempt >= 2 || retryAfter > 2) break;
+    const budgetDepleted = response.headers?.get('x-reelbot-catalog-admissibility') === 'token-limited';
+    if (response.status !== 429 || budgetDepleted || !endpoint.includes('view=metadata') || attempt >= 2 || retryAfter > 2) break;
     await response.body?.cancel?.();
     await new Promise(resolve => setTimeout(resolve, retryAfter * 1000));
     signal.throwIfAborted();
@@ -45,6 +46,7 @@ async function apiJson(endpoint, fetcher) {
   if (!response.ok) {
     const error = new Error(`Movie data unavailable (${response.status})`);
     error.status = response.status === 429 ? 429 : 503;
+    error.tokenLimited = response.status === 429 && response.headers?.get('x-reelbot-catalog-admissibility') === 'token-limited';
     error.retryAfter = /^\d+$/.test(response.headers?.get('retry-after') || '') ? response.headers.get('retry-after') : '60';
     throw error;
   }
@@ -64,7 +66,7 @@ const STATIC = {
   '/reset-password': ['Reset Password | ReelBot','Reset your password','Reset your ReelBot password.'],
   '/search': ['Search | ReelBot','Search movies','Search movies by title, actor, franchise or director.'],
 };
-async function getPageData(rawPath, params = new URLSearchParams(), {collections=[], movies={}, loadCollections=()=>collections, loadCollectionMovies=()=>movies, loadMovieId=(slug)=>movies[slug]?.id, fetcher=fetch, now=Date.now(), featuredMode="seasonal"} = {}) {
+async function getPageData(rawPath, params = new URLSearchParams(), {collections=[], movies={}, loadCollections=()=>collections, loadCollectionMovies=()=>movies, loadMovieId=(slug)=>movies[slug]?.id, fetcher=fetch, readPublicCatalog=endpoint=>apiJson(endpoint,fetcher), now=Date.now(), featuredMode="seasonal"} = {}) {
   let path;
   try { path = decodeURIComponent(rawPath); } catch { return missing('/404'); }
   if (!path.startsWith('/') || path.startsWith('//') || /[<>\x00-\x1f?#]/.test(path)) return missing('/404');
@@ -138,7 +140,20 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
   const movieMatch = path.match(/^\/movies\/([^/]+)$/);
   if (numericMovie || movieMatch) {
     const knownId = numericMovie?.[1] || loadMovieId(movieMatch[1]);
-    const m = await apiJson(knownId ? `/movies/${knownId}?view=metadata` : `/movies/resolve/${encodeURIComponent(movieMatch[1])}?view=metadata`,fetcher);
+    const endpoint = knownId ? `/movies/${knownId}?view=metadata` : `/movies/resolve/${encodeURIComponent(movieMatch[1])}?view=metadata`;
+    let m, fallbackError;
+    try {
+      m = await (params.has('pick') ? apiJson(endpoint,fetcher) : readPublicCatalog(endpoint));
+    } catch (error) {
+      // Reuse already-published editorial facts for the exact public edition.
+      // A real 404 still wins; no guessed slug, share, or watch offer is served.
+      if (!error.tokenLimited || params.has('pick') || !movieMatch || !knownId) throw error;
+      const known = loadCollectionMovies()[movieMatch[1]];
+      if (!known || known.id !== Number(knownId) || moviePath(known) !== path) throw error;
+      const creditPath = p => Number.isSafeInteger(p?.id) && p.id > 0 ? {...p,canonical_path:`/person/${p.id}`} : null;
+      m = {...known, director_credit:creditPath(known.director_credit), top_cast_credits:(known.top_cast_credits || []).map(creditPath).filter(Boolean)};
+      fallbackError = error;
+    }
     if (!m?.id || !m.canonical_slug) return missing(path);
     if (knownId && Number(knownId) !== m.id) throw new Error('Movie identity could not be verified');
     const canonicalPath = moviePath(m);
@@ -151,14 +166,16 @@ async function getPageData(rawPath, params = new URLSearchParams(), {collections
     const title = movieTitle(m.title, year);
     const description = `Explore ${m.title}${year ? ` (${year})` : ''}, including ReelBot’s take, cast, runtime, where to watch, and similar movies worth adding to your list.`;
     const facts = [year,m.runtime ? `${m.runtime} min` : '',m.certification,...(m.genre_names || []),m.rating ? `TMDB ${Number(m.rating).toFixed(1)}/10` : ''].filter(Boolean).join(' · ');
-    return {path,title,heading:m.title,description,type:'video.movie',image:m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : m.poster_path ? `https://image.tmdb.org/t/p/w780${m.poster_path}` : DEFAULT_IMAGE,
-      content:`<p>${escapeHtml(facts)}</p><h2>Overview</h2><p>${escapeHtml(m.description || '')}</p>`+((m.director_credit?.canonical_slug || m.director_credit?.canonical_path) ? `<p>Directed by ${link(personPath(m.director_credit),m.director_credit.name)}</p>` : '')+'<h2>Cast</h2><ul>'+(m.top_cast_credits || []).filter(p=>p.canonical_slug || p.canonical_path).map(p=>`<li>${link(personPath(p),p.name)}${p.character ? ` — ${escapeHtml(p.character)}` : ''}</li>`).join('')+'</ul>',
+    return {path,title,heading:m.title,description,type:'video.movie',
+      ...(fallbackError ? {status:429,robots:'noindex,follow',catalogFallback:true,retryAfter:fallbackError.retryAfter} : {}),
+      image:m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : m.poster_path ? `https://image.tmdb.org/t/p/w780${m.poster_path}` : DEFAULT_IMAGE,
+      content:`<p>${escapeHtml(facts)}</p>${m.description ? `<h2>Overview</h2><p>${escapeHtml(m.description)}</p>` : ''}`+((m.director_credit?.canonical_slug || m.director_credit?.canonical_path) ? `<p>Directed by ${link(personPath(m.director_credit),m.director_credit.name)}</p>` : '')+'<h2>Cast</h2><ul>'+(m.top_cast_credits || []).filter(p=>p.canonical_slug || p.canonical_path).map(p=>`<li>${link(personPath(p),p.name)}${p.character ? ` — ${escapeHtml(p.character)}` : ''}</li>`).join('')+'</ul>',
       schema:[breadcrumbs([['Home','/'],['Browse','/browse'],[m.title,path]]),{'@context':'https://schema.org','@type':'Movie',name:m.title,url:ORIGIN+path,identifier:Number.isSafeInteger(m.id) && m.id > 0 ? {'@type':'PropertyValue',propertyID:'TMDB',value:m.id} : undefined,description:m.description || undefined,image:m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : undefined,datePublished:m.release_date || undefined,duration:m.runtime ? `PT${m.runtime}M` : undefined,contentRating:m.certification || undefined,genre:m.genre_names,director:m.director ? {'@type':'Person',name:m.director} : undefined,actor:(m.top_cast || []).map(name=>({'@type':'Person',name}))}]};
   }
   const numericPerson = path.match(/^\/person\/(\d+)$/);
   const personMatch = path.match(/^\/people\/([^/]+)$/);
   if (numericPerson || personMatch) {
-    const person = await apiJson(numericPerson ? `/person/${numericPerson[1]}?view=metadata` : `/people/resolve/${encodeURIComponent(personMatch[1])}?view=metadata`,fetcher);
+    const person = await readPublicCatalog(numericPerson ? `/person/${numericPerson[1]}?view=metadata` : `/people/resolve/${encodeURIComponent(personMatch[1])}?view=metadata`);
     if (!person?.id || !person.canonical_slug) return missing(path);
     if (path !== personPath(person)) return {redirect:personPath(person)};
     const description = personDescription(person.name);
@@ -192,4 +209,4 @@ function renderPage(shell, data) {
   const content = `<main class="server-page"><nav aria-label="Primary">${link('/','ReelBot')}${link('/browse','Browse')}${link('/collections','Collections')}</nav><h1>${escapeHtml(data.heading)}</h1><p>${escapeHtml(data.description)}</p>${data.content || ''}<footer>${link('/privacy','Privacy Policy')} ${link('/terms','Terms of Service')}</footer></main>`;
   return shell.replace(/<title>[\s\S]*?<\/title>/i,'').replace(/<meta\s[^>]*(?:name="(?:description|robots|twitter:[^"]*)"|property="og:[^"]*")[^>]*>/gi,'').replace(/<link\s[^>]*rel="canonical"[^>]*>/gi,'').replace('</head>',()=>tags+'</head>').replace(/<div id="root">[\s\S]*<\/div>\s*<\/body>/,()=>`<div id="root">${content}</div></body>`);
 }
-module.exports = {getPageData,renderPage,escapeHtml,moviePath};
+module.exports = {getPageData,renderPage,escapeHtml,moviePath,apiJson};

@@ -81,3 +81,11 @@ test('caller cancellation settles even a nonresponsive adapter and removes deadl
  await advance(0);controller.abort();expect(await result).toHaveProperty('name','AbortError');
  expect(axios.get.mock.calls[0][1].signal.aborted).toBe(true);expect(jest.getTimerCount()).toBe(0);
 });
+
+test('catalog token depletion immediately propagates the backoff without repeated rich reads', async()=>{
+ const error={response:{status:429,data:{retry_after_seconds:1,catalog_limit:'tokens'}}};
+ axios.get.mockRejectedValue(error);
+ await expect(requestMovieDetails('/movies/123')).rejects.toBe(error);
+ expect(axios.get).toHaveBeenCalledTimes(1);
+ expect(jest.getTimerCount()).toBe(0);
+});

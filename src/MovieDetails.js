@@ -28,7 +28,7 @@ import { COLLECTIONS } from "./collections";
 import { useAuth } from "./context/AuthContext";
 import { getMovieRetryDelay, readFilmographyMovieHandoff } from "./services/filmographyMovieHandoff";
 import { requestMovieDetails } from "./services/movieDetailRequest";
-import { fetchMoviePageSnapshot, getInitialMoviePageSnapshot } from "./services/moviePageSnapshot";
+import { getInitialMoviePageSnapshot } from "./services/moviePageSnapshot";
 
 const DETAIL_ANCHOR_OFFSET = 110;
 const TITLE_TOKEN_STOPWORDS = new Set(["about", "after", "before", "black", "dark", "first", "house", "movie", "night", "return", "story", "world"]);
@@ -152,15 +152,13 @@ function MovieDetails() {
   const canonicalHandoff = useRef(null);
   const staleRetry = useRef(null);
   const catalogStale = movie?.catalog_stale === true;
-  const [partial, setPartial] = useState(null);
   const canShowPublicSnapshot = !shareId && !new URLSearchParams(location.search).has("pick");
   const credit = canShowPublicSnapshot && readFilmographyMovieHandoff(location.pathname, location.state?.filmographyMovie);
   const initialSnapshot = canShowPublicSnapshot && getInitialMoviePageSnapshot(location.pathname);
   const documentSnapshot = !credit || initialSnapshot?.movieId === credit.movieId ? initialSnapshot : null;
-  const fallback = canShowPublicSnapshot && (partial?.path === location.pathname ? partial.data : documentSnapshot || credit);
+  const fallback = canShowPublicSnapshot && (documentSnapshot || credit);
   const creditId = credit?.movieId;
   const snapshotId = documentSnapshot?.movieId || creditId;
-  const hasVerifiedFallback = Boolean(documentSnapshot || creditId);
   const [retryBlock, setRetryBlock] = useState(null);
   const retryBlocked = retryBlock?.entry === location.key;
   useEffect(() => {
@@ -218,20 +216,16 @@ function MovieDetails() {
           navigate(canonicalPath, { replace: true, state: location.state });
         }
       })
-      .catch(async (requestError) => {
+      .catch((requestError) => {
         if (cancelled || controller.signal.aborted) return;
         const status = requestError.response?.status;
-        if (creditId || matchingStaleRetry) {
+        if (creditId || matchingStaleRetry || requestError.response?.data?.catalog_limit === "tokens") {
           const delay = getMovieRetryDelay(requestError);
           if (delay > 0) setRetryBlock({ entry: location.key, until: Date.now() + delay });
         }
         if (status !== 404) console.error("Error fetching movie details:", requestError);
         if (matchingStaleRetry && status !== 404) return;
         if (matchingStaleRetry) setMovie(null);
-        if (canShowPublicSnapshot && (!status || status === 429 || status >= 500) && !hasVerifiedFallback) {
-          const data = await fetchMoviePageSnapshot(location.pathname, controller.signal);
-          if (!cancelled && data) setPartial({ path: location.pathname, data });
-        }
         if (!cancelled) setError(status === 404 ? "not-found" : "Movie details are temporarily unavailable.");
       })
       .finally(() => {
@@ -239,7 +233,7 @@ function MovieDetails() {
       });
 
     return () => { cancelled = true; controller.abort(); };
-  }, [canShowPublicSnapshot, creditId, hasVerifiedFallback, legacyMovieId, location.key, location.pathname, location.state, movieSlug, shareId, snapshotId, navigate, retry]);
+  }, [canShowPublicSnapshot, creditId, legacyMovieId, location.key, location.pathname, location.state, movieSlug, shareId, snapshotId, navigate, retry]);
 
   useEffect(() => {
     if (!movie?.id) return;

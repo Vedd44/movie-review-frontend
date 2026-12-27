@@ -3,7 +3,7 @@ import axios from "axios";
 // Only the catalog's explicit, short admission delay is retryable. Do not
 // retry transport/upstream failures, missing hints, or longer rate limits.
 const shortRetryDelay = (error) => {
-  if (error.response?.status !== 429) return null;
+  if (error.response?.status !== 429 || error.response?.data?.catalog_limit === "tokens") return null;
   const seconds = error.response.data?.retry_after_seconds;
   return Number.isInteger(seconds) && seconds >= 1 && seconds <= 3 ? seconds * 1000 : null;
 };

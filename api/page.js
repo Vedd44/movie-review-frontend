@@ -1,6 +1,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
-const { getPageData, renderPage } = require('../server/pageData');
+const { getPageData, renderPage, apiJson } = require('../server/pageData');
+const {createCatalogRead} = require('../server/catalogRead');
 // Classify the incoming document request without forwarding the UA or any IDs.
 const documentHint = (headers = {}) => {
   const agent = typeof headers['user-agent'] === 'string' ? headers['user-agent'].slice(0,512) : '';
@@ -18,11 +19,13 @@ function generatedAsset(name, parse = (text) => text) {
   return assetCache.get(name);
 }
 
-module.exports = async (req, res) => {
+function createPageHandler({catalogRead = createCatalogRead()} = {}) {
+return async (req, res) => {
   const shell = generatedAsset('shell.html');
   const params = new URL(req.url,'https://reelbot.movie').searchParams;
   const pagePath = String(req.query.path || '/');
   let usedStale = false;
+  let originNoStore = false;
   const hint = documentHint(req.headers);
   let attemptedCatalogRead = false;
   const fetcher = async (url, options) => {
@@ -33,6 +36,7 @@ module.exports = async (req, res) => {
     }
     const response = await fetch(url, options);
     if (response.ok && response.headers.get('x-reelbot-catalog-cache') === 'STALE') usedStale = true;
+    if (response.ok && /(?:^|,|\s)no-store(?:$|,|\s)/i.test(response.headers.get('cache-control') || '')) originNoStore = true;
     return response;
   };
   try {
@@ -44,11 +48,20 @@ module.exports = async (req, res) => {
         return Object.hasOwn(ids, slug) ? ids[slug] : undefined;
       },
       fetcher,
+      readPublicCatalog: async endpoint => {
+        const entry = await catalogRead(endpoint, async () => {
+          const body = await apiJson(endpoint, fetcher);
+          return {body,stale:usedStale,noStore:originNoStore};
+        });
+        usedStale ||= entry.stale;
+        return entry.body;
+      },
     });
     if (data.redirect) { res.setHeader('Location',data.redirect); res.setHeader('Cache-Control',usedStale ? 'no-store' : 'public, max-age=300'); return res.status(308).end(); }
     res.setHeader('Content-Type','text/html; charset=utf-8');
     const pageTTL = usedStale ? 60 : (data.cacheMaxAgeSeconds ?? (data.status === 404 ? 300 : /^\/movies\//.test(data.path) ? 21600 : 3600));
-    res.setHeader('Cache-Control',data.privatePage ? 'private, no-store' : `public, max-age=0, s-maxage=${pageTTL}, stale-while-revalidate=${usedStale ? 0 : (data.cacheStaleSeconds ?? 86400)}`);
+    if (data.catalogFallback) res.setHeader('Retry-After', data.retryAfter);
+    res.setHeader('Cache-Control',data.catalogFallback ? 'no-store' : data.privatePage ? 'private, no-store' : `public, max-age=0, s-maxage=${pageTTL}, stale-while-revalidate=${usedStale ? 0 : (data.cacheStaleSeconds ?? 86400)}`);
     if (data.robots?.startsWith('noindex')) res.setHeader('X-Robots-Tag','noindex, follow');
     return res.status(data.status || 200).send(renderPage(shell,data));
   } catch (error) {
@@ -63,3 +76,6 @@ module.exports = async (req, res) => {
     return res.status(error.status === 429 ? 429 : 503).send(renderPage(shell,{path:pagePath,personBackoff,title:'Temporarily unavailable | ReelBot',heading:/^\/(?:person|people)\//.test(pagePath) ? 'Filmography is taking a moment' : 'Movie details are taking a moment',description:'Please try again shortly.',robots:'noindex,follow'}));
   }
 };
+}
+module.exports = createPageHandler();
+module.exports.createPageHandler = createPageHandler;
