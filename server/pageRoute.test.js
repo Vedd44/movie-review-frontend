@@ -57,12 +57,13 @@ test('final actor document 429 supplies only its exact route and retry delay to 
     t.after(()=>{global.fetch=originalFetch;});
     const person={id:2710,name:'James Cameron',canonical_slug:'james-cameron',movie_credits:[]};
     const path='/people/james-cameron';
-    async function run(statuses,retryAfter){
+    async function run(statuses,retryAfter, headers){
         let calls=0;
-        global.fetch=async()=>new Response(JSON.stringify(person),{status:statuses[calls++],headers:{'retry-after':retryAfter}});
+        const sent=[];
+        global.fetch=async(_,options)=>{ sent.push(options.headers); return new Response(JSON.stringify(person),{status:statuses[calls++],headers:{'retry-after':retryAfter}}); };
         const res={headers:{},setHeader(k,v){this.headers[k.toLowerCase()]=v;},status(n){this.statusCode=n;return this;},send(b){this.body=b;return this;}};
-        await handler({url:path,query:{path}},res);
-        return {res,calls};
+        await handler({url:path,query:{path},headers},res);
+        return {res,calls,sent};
     }
     for(const [delay,results] of [['0',[429,429,429]],['60',[429]]]){
         const {res,calls}=await run(results,delay);
@@ -74,7 +75,8 @@ test('final actor document 429 supplies only its exact route and retry delay to 
         assert.deepEqual(JSON.parse(hint[1]),{path,retrySeconds:Number(delay)});
         assert.doesNotMatch(res.body,/reelbot-person-snapshot/);
     }
-    const good=await run([429,429,200],'0');
+    const good=await run([429,429,200],'0',{'user-agent':'Googlebot/2.1','cookie':'not-forwarded'});
+    assert.deepEqual(good.sent, ['first','retry','retry'].map(phase=>({'X-ReelBot-Catalog-Ingress':`document-crawler-${phase}` })));
     assert.equal(good.calls,3);
     assert.equal(good.res.statusCode,200);
     assert.match(good.res.body,/reelbot-person-snapshot/);

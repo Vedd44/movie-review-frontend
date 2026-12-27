@@ -1,6 +1,13 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { getPageData, renderPage } = require('../server/pageData');
+// Classify the incoming document request without forwarding the UA or any IDs.
+const documentHint = (headers = {}) => {
+  const agent = typeof headers['user-agent'] === 'string' ? headers['user-agent'].slice(0,512) : '';
+  if (/(?:bot\b|crawl|spider|slurp|facebookexternalhit|HeadlessChrome|preview)/i.test(agent)) return 'crawler';
+  if (headers['sec-fetch-mode'] === 'navigate' || /Mozilla\//.test(agent)) return 'browser';
+  return 'other';
+};
 const generated = path.join(process.cwd(), 'server/generated');
 // Generated assets are immutable for the lifetime of this deployment.
 const assetCache = new Map();
@@ -16,7 +23,18 @@ module.exports = async (req, res) => {
   const params = new URL(req.url,'https://reelbot.movie').searchParams;
   const pagePath = String(req.query.path || '/');
   let usedStale = false;
-  const fetcher = async (...args) => { const response = await fetch(...args); if (response.ok && response.headers.get('x-reelbot-catalog-cache') === 'STALE') usedStale = true; return response; };
+  const hint = documentHint(req.headers);
+  let attemptedCatalogRead = false;
+  const fetcher = async (url, options) => {
+    if (url.endsWith('?view=metadata')) {
+      const phase = attemptedCatalogRead ? 'retry' : 'first';
+      attemptedCatalogRead = true;
+      options = {...options, headers:{...options?.headers, 'X-ReelBot-Catalog-Ingress': `document-${hint}-${phase}`}};
+    }
+    const response = await fetch(url, options);
+    if (response.ok && response.headers.get('x-reelbot-catalog-cache') === 'STALE') usedStale = true;
+    return response;
+  };
   try {
     const data = await getPageData(pagePath,params,{
       loadCollections: () => generatedAsset('collections.json', JSON.parse),
